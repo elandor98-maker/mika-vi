@@ -113,6 +113,13 @@ object AccessibilityList {
 
     fun without(raw: String?, component: String): String = entries(raw).filterNot { same(it, component) }.joinToString(":")
 
+    /** Hợp hai danh sách, giữ thứ tự [raw] trước rồi tới mục mới của [extra], không trùng (kể cả hai cách viết tên lớp). */
+    fun union(raw: String?, extra: String?): String {
+        val out = entries(raw).toMutableList()
+        for (e in entries(extra)) if (out.none { same(it, e) }) out += e
+        return out.joinToString(":")
+    }
+
     private fun same(a: String, b: String) = expand(a) == expand(b)
 
     private fun expand(c: String): String {

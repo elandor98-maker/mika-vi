@@ -50,6 +50,15 @@ class AccessibilityListTest {
     }
 
     @Test
+    fun unionRestoresSavedServicesWithoutDuplicates() {
+        // Nút tổng tắt hết: bật lại = hợp danh sách đang bật với danh sách đã chụp lúc tắt.
+        assertEquals("$other:$other2:$mika", AccessibilityList.union(other, "$other2:$mika"))
+        assertEquals("$mikaLong:$other", AccessibilityList.union(mikaLong, "$mika:$other"))
+        assertEquals("$other:$other2", AccessibilityList.union("", "$other:$other2"))
+        assertEquals(other, AccessibilityList.union(other, null))
+    }
+
+    @Test
     fun differentServiceOfSamePackageIsNotConfused() {
         val sibling = "com.wangzan101.mika/.a11y.OtherService"
         assertFalse(AccessibilityList.contains(sibling, mika))

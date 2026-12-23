@@ -9,9 +9,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Ô Cài đặt nhanh «Phòng AI: Trợ năng» (anh chốt 23/12/2026): một chạm tắt hết
- * Trợ năng Phòng AI + Một Chạm + Tùy chọn nhà phát triển để vào ngân hàng,
- * chạm lại bật khôi phục cả hai. Trạng thái ô đọc thật từ hệ thống mỗi lần mở
+ * Ô Cài đặt nhanh «Phòng AI: Trợ năng» (anh chốt 23/12/2026): một chạm tắt TẤT CẢ
+ * Trợ năng (Phòng AI, Một Chạm, CoTuongBot, mọi dịch vụ khác) + Tùy chọn nhà phát triển
+ * để vào ngân hàng, chạm lại bật khôi phục đúng các dịch vụ đã tắt. Trạng thái ô đọc thật từ hệ thống mỗi lần mở
  * bảng Cài đặt nhanh, không nhớ trạng thái cũ.
  */
 class BankTileService : TileService() {
@@ -21,12 +21,12 @@ class BankTileService : TileService() {
 
     private fun refresh() {
         val tile = qsTile ?: return
-        val on = bankMode()?.allAccessibilityEnabled() == true
+        val on = bankMode()?.anyServiceEnabled() == true
         tile.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "Phòng AI: Trợ năng"
+        tile.label = "Tắt hết Trợ năng"
         tile.contentDescription =
-            if (on) "Trợ năng Phòng AI và Một Chạm đang bật. Chạm để tắt hết đi ngân hàng."
-            else "Trợ năng đang tắt. Chạm để bật lại Phòng AI và Một Chạm."
+            if (on) "Đang có dịch vụ Trợ năng bật. Chạm để tắt TẤT CẢ đi ngân hàng."
+            else "Mọi Trợ năng đang tắt. Chạm để bật lại đúng các dịch vụ đã tắt."
         tile.updateTile()
     }
 
@@ -40,7 +40,7 @@ class BankTileService : TileService() {
         val bank = bankMode() ?: return
         scope.launch {
             // Đủ cả hai đang bật -> tắt hết đi ngân hàng; thiếu một bên -> bật khôi phục đủ.
-            if (bank.allAccessibilityEnabled()) bank.turnOff() else bank.restore()
+            if (bank.anyServiceEnabled()) bank.turnOff() else bank.restore()
             refresh()
         }
     }
