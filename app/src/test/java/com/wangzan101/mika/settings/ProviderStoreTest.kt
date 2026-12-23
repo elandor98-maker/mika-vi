@@ -1128,7 +1128,8 @@ class ProviderStoreTest {
         s.use(ModelRole.Main, p.id, "m1", none)
         built.clear()
         val model = s.modelFor(ModelRole.Main)
-        assertTrue(model is FailoverChatModel)
+        // Chuỗi chính bọc NeverStopChatModel (tự nối vô hạn, không chờ bấm); mắt xích dựng ngay.
+        assertTrue(model is NeverStopChatModel)
         assertEquals(listOf("k1", "k2"), built.map { it.second })
     }
 
@@ -1271,7 +1272,7 @@ class ProviderStoreTest {
         val p = connected(s, key = "only")
         s.use(ModelRole.Main, p.id, "m1", none)
         val model = s.modelFor(ModelRole.Main)
-        assertTrue(model is FailoverChatModel)
+        assertTrue(model is NeverStopChatModel)
         model!!.complete("s", emptyList(), emptyList())
         assertEquals(1, s.servingMain.value?.keyIndex)
         assertEquals(1, s.servingMain.value?.keyCount)
