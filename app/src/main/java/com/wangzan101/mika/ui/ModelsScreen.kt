@@ -303,6 +303,8 @@ internal const val MODEL_PREVIEW = 3
 class ProviderDetailActions(
     val refresh: () -> Unit = {},
     val changeKey: (String) -> Unit = {},
+    /** Thêm key dự phòng vào nhà này, giữ các key cũ để tự xoay. */
+    val addKey: (String) -> Unit = {},
     val remove: () -> Unit = {},
     /** 把这家的一个模型用作某个用途(「用作」面板里点的)。 */
     val use: (ModelRole, String) -> Unit = { _, _ -> },
@@ -331,6 +333,7 @@ class ProviderDetailActions(
 fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetailActions, onBack: () -> Unit) {
     val c = MikaTheme.colors
     var changingKey by remember { mutableStateOf(false) }
+    var addingKey by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var editingBudget by remember { mutableStateOf(false) }
     var customBudget by remember { mutableStateOf("") }
@@ -377,6 +380,12 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
                         KeyChipView(row.chip)
                     }
                 }
+                ListRow(
+                    MikaIcons.Plus, "Thêm key dự phòng",
+                    "Giữ key cũ, app tự xoay sang key này khi key chính chết hoặc hết lượt",
+                    titleColor = c.accent, tone = TileTone.Accent,
+                    onClick = { addingKey = true },
+                ) { RowChevron() }
             }
         }
 
@@ -459,15 +468,15 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
         saveError = if (budgetSaveFailed) stringResource(R.string.models_daily_token_budget_save_failed) else null,
     )
     using?.let { o -> UseAsSheet(ui, p, o.id, onUse = { role -> actions.use(role, o.id) }, onVision = { actions.setVision(o.id, it) }, onDismiss = { using = null }) }
-    if (changingKey) {
-        var key by remember { mutableStateOf("") }
+    if (changingKey || addingKey) {
+        var key by remember(changingKey, addingKey) { mutableStateOf("") }
         MikaDialog(
-            onDismissRequest = { changingKey = false },
-            title = { Text(ModelsCopy.CHANGE_KEY) },
+            onDismissRequest = { changingKey = false; addingKey = false },
+            title = { Text(if (addingKey) "Thêm key dự phòng" else ModelsCopy.CHANGE_KEY) },
             text = {
                 KeyboardDismissArea {
                     Box(Modifier.fillMaxWidth().keepsKeyboard().background(c.fill, MikaShapes.Button).padding(12.dp)) {
-                        if (key.isEmpty()) Text(ModelsCopy.NEW_KEY_HINT, style = MikaType.Body, color = c.ink3)
+                        if (key.isEmpty()) Text(if (addingKey) "Dán key dự phòng" else ModelsCopy.NEW_KEY_HINT, style = MikaType.Body, color = c.ink3)
                         BasicTextField(
                             key, { key = it }, Modifier.fillMaxWidth().testTag("new-key"), singleLine = true,
                             textStyle = MikaType.Body.copy(color = c.ink), cursorBrush = SolidColor(c.accent),
@@ -478,11 +487,15 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
             },
             confirmButton = {
                 TextButton({
+                    val add = addingKey
                     changingKey = false
-                    if (key.isNotBlank()) actions.changeKey(key)
+                    addingKey = false
+                    if (key.isNotBlank()) {
+                        if (add) actions.addKey(key) else actions.changeKey(key)
+                    }
                 }) { Text(ModelsCopy.SAVE) }
             },
-            dismissButton = { TextButton({ changingKey = false }) { Text(ModelSetupCopy.CANCEL) } },
+            dismissButton = { TextButton({ changingKey = false; addingKey = false }) { Text(ModelSetupCopy.CANCEL) } },
         )
     }
     if (confirmDelete) {

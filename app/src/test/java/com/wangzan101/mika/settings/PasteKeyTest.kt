@@ -31,6 +31,21 @@ class PasteKeyTest {
         assertEquals("https://api.cerebras.ai/v1", PasteKey.presetFor("csk-x")?.baseUrl)
     }
 
+    @Test fun genericSkUsesExistingXingchiWhenOpenAiNotConnected() {
+        assertEquals(
+            listOf("Xingchi Astra"),
+            PasteKey.candidatesFor("sk-abc123", setOf("Xingchi Astra")).map { it.label },
+        )
+        assertEquals(
+            listOf("OpenAI"),
+            PasteKey.candidatesFor("sk-abc123", setOf("Xingchi Astra", "OpenAI")).map { it.label },
+        )
+        assertEquals(
+            listOf("OpenAI"),
+            PasteKey.candidatesFor("sk-abc123", emptySet()).map { it.label },
+        )
+    }
+
     @Test fun unknownPrefixesAreNotGuessed() {
         assertNull(PasteKey.presetFor("sk-ant-api03-abc"))
         assertNull(PasteKey.presetFor("xai-abc"))

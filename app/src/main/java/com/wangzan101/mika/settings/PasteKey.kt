@@ -36,6 +36,21 @@ object PasteKey {
         }
     }
 
+    /**
+     * Các hãng cần thử theo thứ tự khi dán key. Key `sk-` chung không tự nói được là OpenAI hay
+     * Xingchi Astra: nếu máy đã nối Xingchi Astra mà chưa nối OpenAI thì thử Xingchi (đúng nhà
+     * đang dùng, key dán thêm sẽ vào vòng xoay của nhà đó) thay vì gửi key sang OpenAI rồi báo sai hãng.
+     */
+    fun candidatesFor(key: String, existingProviderNames: Set<String>): List<ProviderPreset> {
+        val k = key.trim()
+        if (k.startsWith("sk-") && !k.startsWith("sk-ant-") && !k.startsWith("sk-or-") &&
+            "Xingchi Astra" in existingProviderNames && "OpenAI" !in existingProviderNames
+        ) {
+            return listOfNotNull(byLabel("Xingchi Astra"))
+        }
+        return listOfNotNull(presetFor(k))
+    }
+
     private fun byLabel(label: String): ProviderPreset? = ProviderPresets.all.firstOrNull { it.label == label }
 
     /** Nhà đã nối rồi ứng với mẫu [preset] (cùng kiểu giao diện + cùng địa chỉ + cùng tên); chưa nối thì null. */

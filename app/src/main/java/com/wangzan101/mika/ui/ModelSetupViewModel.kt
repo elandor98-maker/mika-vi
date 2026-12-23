@@ -613,27 +613,32 @@ class ModelSetupViewModel(
     fun submitPasteKey() {
         val key = _state.value.pasteKey.trim()
         if (key.isEmpty() || _state.value.pasteBusy) return
-        val preset = PasteKey.presetFor(key)
+        val candidates = PasteKey.candidatesFor(key, store.providers.value.map { it.name }.toSet())
         _state.update { it.copy(pasteBusy = true, pasteNote = null) }
         scope.launch {
-            if (preset != null) validatePasteKey(preset, key) else probePasteKey(key)
+            if (candidates.isNotEmpty()) validatePasteKeyCandidates(candidates, key) else probePasteKey(key)
         }
     }
 
     /** Đường đã biết chắc hãng từ tiền tố: liệt kê model bằng chính key đó; key sống mới lưu (xem [finishPasteKey]). */
-    private suspend fun validatePasteKey(preset: ProviderPreset, key: String) {
-        val listed = withContext(io) { store.listModels(preset.kind, preset.baseUrl, key, preset.sessionHeader) }
-        val models = when (listed) {
-            is ModelListResult.Ok -> listed.models
-            is ModelListResult.Failed -> {
-                _state.update {
-                    it.copy(pasteBusy = false, pasteNote = tr(R.string.paste_key_invalid, preset.label, listed.message))
+    private suspend fun validatePasteKeyCandidates(candidates: List<ProviderPreset>, key: String) {
+        for ((index, preset) in candidates.withIndex()) {
+            val listed = withContext(io) { store.listModels(preset.kind, preset.baseUrl, key, preset.sessionHeader) }
+            when (listed) {
+                is ModelListResult.Ok -> {
+                    val note = withContext(io) { finishPasteKey(preset, key, listed.models) }
+                    _state.update { snapshot(it.copy(pasteBusy = false, pasteKey = "", pasteNote = note)) }
+                    return
                 }
-                return
+                is ModelListResult.Failed -> {
+                    if (index == candidates.lastIndex) {
+                        _state.update {
+                            it.copy(pasteBusy = false, pasteNote = tr(R.string.paste_key_invalid, preset.label, listed.message))
+                        }
+                    }
+                }
             }
         }
-        val note = withContext(io) { finishPasteKey(preset, key, models) }
-        _state.update { snapshot(it.copy(pasteBusy = false, pasteKey = "", pasteNote = note)) }
     }
 
     /**
@@ -1307,6 +1312,18 @@ class ModelSetupViewModel(
         if (k.isEmpty()) return
         scope.launch {
             withContext(io) { store.updateProviderKey(providerId, k) }
+            refreshJobs.remove(providerId)?.cancel()
+            refresh(providerId)
+        }
+    }
+
+    /** Thêm một key dự phòng vào đúng nhà này, giữ nguyên các key cũ để tự xoay khi key chính chết/hết lượt. */
+    fun addKey(providerId: String, apiKey: String) {
+        val k = apiKey.trim()
+        if (k.isEmpty()) return
+        scope.launch {
+            withContext(io) { store.appendProviderKey(providerId, k) }
+            _state.update { snapshot(it) }
             refreshJobs.remove(providerId)?.cancel()
             refresh(providerId)
         }
