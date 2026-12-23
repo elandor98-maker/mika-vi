@@ -67,14 +67,6 @@ class QuickChatTest {
         assertFalse("DEVICE LINE" in QuickChat.systemPrompt("IDENTITY", "PRINCIPLES", "2026-11-11 09:30"))
     }
 
-    @Test fun lookupBudgetOnlyCapsLiveInfoLookups() {
-        // v3.5-B: trong ngân sách thì chạy tiếp, bước đầu tiên vượt ngân sách mới bị chặn
-        assertFalse(QuickChat.lookupBudgetExceeded(TaskKind.LiveInfo, QuickChat.LIVE_INFO_STEP_CAP, toolsEscalated = false))
-        assertTrue(QuickChat.lookupBudgetExceeded(TaskKind.LiveInfo, QuickChat.LIVE_INFO_STEP_CAP + 1, toolsEscalated = false))
-        // Đã leo thang thành hành động thật lên điện thoại thì thả cap
-        assertFalse(QuickChat.lookupBudgetExceeded(TaskKind.LiveInfo, 99, toolsEscalated = true))
-        // Việc hành động và câu hỏi thường không bao giờ bị cap kiểu tra cứu
-        assertFalse(QuickChat.lookupBudgetExceeded(TaskKind.PhoneAction, 99, toolsEscalated = false))
-        assertFalse(QuickChat.lookupBudgetExceeded(TaskKind.Plain, 99, toolsEscalated = false))
-    }
+    // Không còn trần bước tra cứu LiveInfo (anh chốt 23/12/2026, xem QuickChat):
+    // nhiệm vụ dài nhiều bước chạy tới hoàn thành nên test lookupBudget cũ đã gỡ.
 }
