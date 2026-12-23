@@ -27,3 +27,6 @@ __pycache__/
 
 # Khoa ky build (giai ma tu signing/*.b64 trong CI, khong commit file nhi phan)
 /signing/debug.keystore
+
+# Icon giai ma tu signing/phongai-icon.b64 luc build (ci-build.sh), khong commit ban nhi phan
+/app/src/main/res/drawable-nodpi/phongai_icon_photo.png

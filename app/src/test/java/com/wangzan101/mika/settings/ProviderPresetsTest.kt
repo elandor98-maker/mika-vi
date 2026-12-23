@@ -84,6 +84,20 @@ class ProviderPresetsTest {
         assertNotEquals(standard.baseUrl, coding.baseUrl)
     }
 
+    /** Xingchi Astra (v3.7): Responses API, model điền sẵn gpt-6.3-astra, chỉ cần dán key là kiểm tra được. */
+    @Test fun xingchiAstraPresetPrefillsResponsesModel() {
+        val p = preset("Xingchi Astra")
+        assertEquals("https://xingchiapi.com/v1", p.baseUrl)
+        assertEquals(ProviderConfig.Kind.OpenAiResponses, p.kind)
+        assertEquals("gpt-6.3-astra", p.defaultModel)
+        val form = AddForm.of(p)
+        assertEquals("gpt-6.3-astra", form.typedModel)
+        assertTrue(form.keyRequired)
+        assertFalse(form.canTest)
+        assertTrue(form.copy(apiKey = "k").canTest)
+        assertEquals("Xingchi Astra", ProviderPresets.forHost("https://xingchiapi.com/v1")?.label)
+    }
+
     /** 托管多家模型的 OpenAI 兼容网关:不给 familyTokens,地址认得出是它。 */
     @Test fun requestyIsAnOpenAiCompatGateway() {
         val requesty = preset("Requesty")

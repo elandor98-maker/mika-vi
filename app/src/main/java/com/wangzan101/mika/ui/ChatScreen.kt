@@ -540,7 +540,6 @@ fun ChatScreen(
             onVoiceHolding = { voiceHolding = it },
             editRequest = editRequest,
         )
-        AdBannerBar()
         }
 
         AgentPip(

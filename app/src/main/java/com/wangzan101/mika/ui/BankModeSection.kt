@@ -1,5 +1,11 @@
 package com.wangzan101.mika.ui
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -83,7 +89,36 @@ fun BankModeSettings() {
             if (devOn) RowValue("Đang bật", ValueTone.Ok) else RowValue("Đang tắt")
         }
     }
-    FooterNote("App ngân hàng thường chặn khi hai thứ trên đang bật. Bấm nút dưới đây để tắt cả hai trước khi vào ngân hàng; mở lại Phòng AI, app sẽ tự bật lại. Vuốt Phòng AI khỏi danh sách app gần đây cũng tự tắt.")
+    FooterNote(
+        "Cảnh báo: bật Trợ năng + Tùy chọn nhà phát triển thì app ngân hàng thường chặn không cho vào. " +
+            "Đi ngân hàng thì tắt cả hai (nút «Đi ngân hàng» dưới đây), rồi đóng hẳn app ngân hàng " +
+            "(vuốt khỏi danh sách app gần đây) và mở lại. Tuyệt đối không gỡ Phòng AI — gỡ là mất " +
+            "dữ liệu và key đã lưu. Vuốt Phòng AI khỏi danh sách app gần đây cũng tự tắt quyền, " +
+            "mở lại Phòng AI app sẽ tự bật lại.",
+    )
+    MikaButton(
+        "Mở cài đặt Trợ năng của Phòng AI", { openAccessibilitySettings(context) },
+        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        kind = ButtonKind.Tonal, size = ButtonSize.Medium, enabled = !busy,
+    )
+    MikaButton(
+        if (a11y.enabled) "Tắt điều khiển điện thoại (Trợ năng)" else "Bật điều khiển điện thoại (Trợ năng)",
+        {
+            busy = true
+            val wasEnabled = a11y.enabled
+            phone.pairing.scope.launch {
+                val r = bank.setAccessibilityOnly(!wasEnabled)
+                note = when (r.step) {
+                    BankStep.Done -> if (wasEnabled) "✓ Đã tắt Trợ năng của Phòng AI." else "✓ Đã bật Trợ năng của Phòng AI."
+                    BankStep.NotNeeded -> "• Trợ năng của Phòng AI vốn đã ở trạng thái đó."
+                    BankStep.Failed -> "✗ ${r.detail ?: "Chưa đổi được Trợ năng."}"
+                }
+                busy = false
+            }
+        },
+        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        kind = ButtonKind.Tonal, size = ButtonSize.Medium, enabled = !busy,
+    )
     if (pending) {
         MikaButton(
             "Bật lại quyền ngay", {
@@ -127,4 +162,23 @@ fun BankModeSettings() {
             dismissButton = { TextButton({ confirmOff = false }) { Text("Huỷ") } },
         )
     }
+}
+
+/**
+ * Mở trang Trợ năng của hệ thống, kèm gợi ý làm nổi đúng mục Phòng AI (extra highlight của app
+ * Cài đặt Android — máy nào không hỗ trợ thì chỉ mở trang Trợ năng, người dùng tìm «Phòng AI»).
+ * Android không có đường chính thức mở thẳng trang bật/tắt của một accessibility service.
+ */
+private fun openAccessibilitySettings(context: Context) {
+    val service = ComponentName(context.packageName, "com.wangzan101.mika.a11y.MikaAccessibilityService")
+    val highlighted = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+        putExtra(":settings:fragment_args_key", service.flattenToString())
+        putExtra(":settings:show_fragment_args", Bundle().apply {
+            putString(":settings:fragment_args_key", service.flattenToString())
+        })
+    }
+    for (page in listOf(highlighted, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))) {
+        if (runCatching { context.startActivity(page) }.isSuccess) return
+    }
+    Toast.makeText(context, "Không mở được trang Trợ năng", Toast.LENGTH_SHORT).show()
 }

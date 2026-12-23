@@ -52,6 +52,17 @@ class ClientHeadersTest {
         assertEquals(session.id, ClientHeaders.of("Mika/1", "x-s", session)["x-s"])
     }
 
+    /** Xingchi Astra (v3.7): host xingchiapi.com phải mang danh tính client Codex, hãng khác giữ nguyên. */
+    @Test fun xingchiHostGetsCodexClientHeadersOnly() {
+        val xingchi = ClientHeaders.of("Mika/1", null, session, "https://xingchiapi.com/v1")
+        assertEquals("codex-tui/0.180.0", xingchi["User-Agent"])
+        assertEquals("codex_vscode", xingchi["Originator"])
+        val other = ClientHeaders.of("Mika/1", null, session, "https://api.openai.com/v1")
+        assertEquals(mapOf("User-Agent" to "Mika/1"), other)
+        val lookalike = ClientHeaders.of("Mika/1", null, session, "https://xingchiapi.com.example.com/v1")
+        assertEquals(mapOf("User-Agent" to "Mika/1"), lookalike)
+    }
+
     @Test fun chatCompletionsCarriesHeaders() = runTest {
         server.enqueue(ok("""{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}"""))
         server.enqueue(sse("""{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}""", "[DONE]"))

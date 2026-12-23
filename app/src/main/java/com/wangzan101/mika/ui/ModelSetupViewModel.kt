@@ -186,7 +186,12 @@ data class AddForm(
     val preferredTokens: List<String> get() = presetFor(preset).preferredTokens.ifEmpty { ModelOptions.preferredOf(baseUrl) }
 
     companion object {
-        fun of(p: ProviderPreset) = AddForm(p.label, p.kind, p.baseUrl, "")
+        fun of(p: ProviderPreset) = AddForm(
+            p.label, p.kind, p.baseUrl, "",
+            // Hãng có model mặc định (Xingchi Astra): điền sẵn + mở ô tên model để bấm kiểm tra là
+            // gọi thử đúng model đó, không phụ thuộc danh sách model của hãng có liệt kê nó hay không.
+            model = p.defaultModel.orEmpty(), manual = p.defaultModel != null,
+        )
         fun presetFor(label: String): ProviderPreset = ProviderPresets.all.firstOrNull { it.label == label } ?: ProviderPresets.custom
     }
 }

@@ -1089,7 +1089,7 @@ class ProviderStore(
             compactionTriggerTokens = settings.triggerTokens,
         ))
         return modelFactory(configured, keyOverride ?: apiKey(cfg.id), listed?.endpoint, ClientSetup(
-            headers(p?.sessionHeader, session), reasoningEffort = _roles.value.reasoningEffort(role),
+            headers(p?.sessionHeader, session, cfg.baseUrl), reasoningEffort = _roles.value.reasoningEffort(role),
             thinkingTypes = listed?.thinkingTypes, readTimeoutSeconds = settings?.readTimeoutSeconds,
         )).metered(source, usage, ::checkDailyBudget)
     }
@@ -1113,7 +1113,7 @@ class ProviderStore(
         model: String, endpoint: ModelEndpoint?, caps: Capabilities,
     ): ProbeResult {
         val cfg = ProviderConfig(PROBE_ID, kind, baseUrl, model, caps.copy(toolCalls = true))
-        val m = modelFactory(cfg, apiKey, endpoint, ClientSetup(headers(sessionHeader, ModelSession.fresh()), PROBE_MAX_TOKENS))
+        val m = modelFactory(cfg, apiKey, endpoint, ClientSetup(headers(sessionHeader, ModelSession.fresh(), baseUrl), PROBE_MAX_TOKENS))
         return try {
             val reply = m.complete(PROBE_SYSTEM, listOf(Message(Role.User, listOf(Part.Text(PROBE_TEXT)), Author.Mika)), listOf(PROBE_TOOL))
             if (reply.parts.any { it is Part.ToolCall }) ProbeResult.ToolCalled else ProbeResult.NoToolCall
@@ -1126,10 +1126,11 @@ class ProviderStore(
         }
     }
 
-    private fun headers(sessionHeader: String?, session: ModelSession) = ClientHeaders.of(userAgent, sessionHeader, session)
+    private fun headers(sessionHeader: String?, session: ModelSession, baseUrl: String? = null) =
+        ClientHeaders.of(userAgent, sessionHeader, session, baseUrl)
 
     /** 不属于任何对话的请求(如语音转写)给这家带的头:客户端标识,声明了会话头的用新的会话号。 */
-    fun clientHeaders(p: Provider): Map<String, String> = headers(p.sessionHeader, ModelSession.fresh())
+    fun clientHeaders(p: Provider): Map<String, String> = headers(p.sessionHeader, ModelSession.fresh(), p.baseUrl)
 
     /** 服务商最近一次列出的这个模型(单独指定的接口、写明的思考方式等);每次建模型时现查,重新列过就用新的。 */
     private fun listedOf(cfg: ProviderConfig): ListedModel? =
@@ -1137,7 +1138,7 @@ class ProviderStore(
 
     /** 列出这个服务商的可用模型(见 [ModelCatalog]);不属于任何对话,声明了会话头的用新的会话号。 */
     suspend fun listModels(kind: ProviderConfig.Kind, baseUrl: String, apiKey: String?, sessionHeader: String? = null): ModelListResult =
-        modelLister(kind, baseUrl, apiKey, headers(sessionHeader, ModelSession.fresh()))
+        modelLister(kind, baseUrl, apiKey, headers(sessionHeader, ModelSession.fresh(), baseUrl))
 
     /** 重新列一个已连接服务商的模型:用存着的 Key;订阅登录用访问令牌(快过期先换新的)。 */
     suspend fun listModels(p: Provider): ModelListResult {

@@ -200,6 +200,31 @@ class BankMode(
         result
     }
 
+    /**
+     * Bật/tắt RIÊNG Trợ năng của Phòng AI theo nút bấm trong Cài đặt (v3.7 Astra), không đụng Tùy chọn
+     * nhà phát triển. Android không cho app thường tự bật accessibility service: đường tự bật ở đây chỉ
+     * chạy khi app đã có quyền ghi cài đặt bảo mật hoặc trợ lý shell còn sống (cùng hai kênh với
+     * [restore]); không có kênh thì trả Failed để giao diện dẫn người dùng sang trang Trợ năng bấm tay.
+     * Tắt tay bằng nút này là quyết định của người dùng nên huỷ luôn hẹn tự bật lại của «Đi ngân hàng».
+     */
+    suspend fun setAccessibilityOnly(on: Boolean): BankStepResult = mutex.withLock {
+        if (!on) {
+            val r = removeOwnAccessibility()
+            if (r.step != BankStep.Failed) setPending(false)
+            return@withLock r
+        }
+        if (ownAccessibilityEnabled()) return@withLock BankStepResult(BankStep.NotNeeded)
+        if (!canWriteSecureDirectly() && shell() == null) {
+            return@withLock BankStepResult(
+                BankStep.Failed,
+                "Android không cho app tự bật Trợ năng khi chưa có quyền ghi cài đặt/trợ lý nền — " +
+                    "bấm nút «Mở cài đặt Trợ năng» rồi bật Phòng AI bằng tay giúp em.",
+            )
+        }
+        if (ensureOwnAccessibility()) BankStepResult(BankStep.Done)
+        else BankStepResult(BankStep.Failed, "chưa ghi được Trợ năng của Phòng AI — bấm nút «Mở cài đặt Trợ năng» bật tay giúp em")
+    }
+
     /** Thêm lại thành phần trợ năng của app này vào danh sách (đọc–sửa–ghi, giữ các dịch vụ khác), đọc lại kiểm chứng. */
     private suspend fun ensureOwnAccessibility(): Boolean {
         if (ownAccessibilityEnabled()) return true

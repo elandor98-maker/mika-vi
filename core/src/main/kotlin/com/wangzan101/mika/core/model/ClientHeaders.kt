@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.model
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import java.util.UUID
 
@@ -24,10 +25,28 @@ object ClientHeaders {
      * [userAgent] 标明是 Mika 哪个版本(由 App 给,core 不写版本号);[sessionHeader] 是服务商声明要放会话号的头名,
      * 没声明(null 或空)就不发会话号。
      */
-    fun of(userAgent: String, sessionHeader: String?, session: ModelSession): Map<String, String> = buildMap {
-        put("User-Agent", userAgent)
+    fun of(userAgent: String, sessionHeader: String?, session: ModelSession): Map<String, String> =
+        of(userAgent, sessionHeader, session, null)
+
+    /**
+     * Như [of], thêm nhận diện theo địa chỉ hãng ([baseUrl]): Xingchi (xingchiapi.com) chỉ nhận key
+     * gói Codex khi request mang đúng danh tính client Codex — User-Agent `codex-tui/0.180.0` +
+     * `Originator: codex_vscode` — và chỉ qua Responses API; thiếu hai header này (hoặc gọi
+     * /chat/completions) bị chặn 403 client_not_allowed (kiểm chứng thật 23/12/2026, Phòng AI v3.7).
+     * Nhận diện theo host để cả đường preset «Xingchi Astra» lẫn tự điền địa chỉ Tuỳ chỉnh đều chạy,
+     * và không hãng nào khác bị đổi header.
+     */
+    fun of(userAgent: String, sessionHeader: String?, session: ModelSession, baseUrl: String?): Map<String, String> = buildMap {
+        if (baseUrl?.trim()?.toHttpUrlOrNull()?.host == XINGCHI_HOST) {
+            put("User-Agent", "codex-tui/0.180.0")
+            put("Originator", "codex_vscode")
+        } else {
+            put("User-Agent", userAgent)
+        }
         if (!sessionHeader.isNullOrBlank()) put(sessionHeader.trim(), session.id)
     }
+
+    private const val XINGCHI_HOST = "xingchiapi.com"
 }
 
 internal fun Request.Builder.withHeaders(headers: Map<String, String>): Request.Builder =

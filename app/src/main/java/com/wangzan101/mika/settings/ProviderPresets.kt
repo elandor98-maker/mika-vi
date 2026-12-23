@@ -38,6 +38,12 @@ data class ProviderPreset(
      * Để trống thì giữ nguyên cách xếp cũ (theo họ model + phiên bản).
      */
     val preferredTokens: List<String> = emptyList(),
+    /**
+     * Model điền sẵn trong ô «tên model» khi chọn hãng này (Phòng AI v3.7 Astra): hãng mà danh sách
+     * model không chắc liệt kê được model cần dùng thì điền sẵn tên đúng, người dùng chỉ dán key rồi
+     * bấm kiểm tra — app gọi thử đúng model này (đường tay điền trong ModelSetupViewModel).
+     */
+    val defaultModel: String? = null,
 )
 
 object ProviderPresets {
@@ -93,6 +99,12 @@ object ProviderPresets {
             preferredTokens = listOf("3.8-flash", "flash-lite", "3.6-flash")),
         // 官方 API 走 Responses:新的主力模型调用工具必须用 Responses,Chat Completions 带工具会被拒。列模型同样是 GET /models
         ProviderPreset("OpenAI", ProviderConfig.Kind.OpenAiResponses, "https://api.openai.com/v1", caps(vision = true, context = 400_000), familyTokens = listOf("gpt")),
+        // Xingchi Astra (Phòng AI v3.7): key gói Codex chỉ chạy qua Responses API kèm header client
+        // Codex (xem ClientHeaders — nhận diện theo host xingchiapi.com), gọi /chat/completions bị
+        // chặn 403 client_not_allowed. Model điền sẵn gpt-6.3-astra; key KHÔNG nằm trong app, dán tay.
+        ProviderPreset("Xingchi Astra", ProviderConfig.Kind.OpenAiResponses, "https://xingchiapi.com/v1",
+            caps(vision = true, context = 256_000), familyTokens = listOf("gpt"),
+            preferredTokens = listOf("gpt-6.3-astra", "astra"), defaultModel = "gpt-6.3-astra"),
         ProviderPreset("xAI", ProviderConfig.Kind.OpenAiCompat, "https://api.x.ai/v1", caps(vision = true, context = 256_000), familyTokens = listOf("grok")),
         // 列模型接口写明每个模型能不能调用工具、看图和上下文长度
         ProviderPreset("Mistral", ProviderConfig.Kind.OpenAiCompat, "https://api.mistral.ai/v1", caps(vision = true, context = 128_000), familyTokens = listOf("mistral")),
