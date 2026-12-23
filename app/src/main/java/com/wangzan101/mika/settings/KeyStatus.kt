@@ -129,10 +129,15 @@ data class KeyRowUi(val index: Int, val tail: String, val chip: KeyChipUi)
  * model không còn: 10 phút. Lỗi hạ tầng (máy chủ, mạng, đứt truyền, key ì bị cắt): 30 giây.
  */
 fun keyCooldownMs(e: ModelError): Long = when (e) {
-    is ModelError.RateLimited -> e.retryAfterMs ?: 60_000L
+    // Retry-After của trạm trung gian có khi 44 phút: tin tuyệt đối là app im lặng cả giờ
+    // dù key mở lại sớm hơn (anh bắt 23/12/2026). Kẹp trần 120 giây khớp RetryPolicy ở
+    // :core — thử sớm mà vẫn bị giới hạn thì cooldown vòng tiếp, không mất gì.
+    is ModelError.RateLimited -> (e.retryAfterMs ?: 60_000L).coerceIn(1_000L, 120_000L)
     is ModelError.QuotaExceeded, is ModelError.DailyBudgetExceeded, is ModelError.ChatGptLimitReached,
     is ModelError.Auth, is ModelError.SignInExpired, is ModelError.ModelNotFound, is ModelError.ModelNotAvailable,
-    is ModelError.ToolsUnsupported, is ModelError.ReasoningEffortRejected, is ModelError.ContextTooLong -> 600_000L
+    is ModelError.ToolsUnsupported, is ModelError.ReasoningEffortRejected -> 600_000L
+    // Ngữ cảnh quá dài: tầng gọi nén xong gửi lại ngay, không bắt mắt xích chờ cooldown.
+    is ModelError.ContextTooLong -> 0L
     else -> 30_000L
 }
 
@@ -161,8 +166,12 @@ enum class FailureClass { Temporary, AuthDead, DailyUsed, OtherPermanent }
 
 /** Ánh xạ thuần một lỗi mô hình → [FailureClass]. Chỉ các lỗi đáng chuyển nhà mới tới được bước phân loại này. */
 fun failureClassOf(e: ModelError): FailureClass = when (e) {
-    is ModelError.RateLimited, is ModelError.Network, is ModelError.StreamCut, is ModelError.Server, is ModelError.Upstream -> FailureClass.Temporary
     is ModelError.Auth, is ModelError.SignInExpired -> FailureClass.AuthDead
     is ModelError.QuotaExceeded, is ModelError.DailyBudgetExceeded, is ModelError.ChatGptLimitReached -> FailureClass.DailyUsed
-    else -> FailureClass.OtherPermanent
+    // Còn lại (giới hạn theo phút, máy chủ, mạng, đứt truyền, thượng nguồn, model không còn/
+    // không có quyền, ngữ cảnh quá dài, phản hồi hỏng, proxy...) đều là TẠM THỜI theo nghĩa
+    // vận hành của Phòng AI (anh chốt 23/12/2026): chờ cooldown, xoay key/nhà khác, dựng lại
+    // chuỗi từ cấu hình mới nhất rồi thử tiếp vô hạn — tuyệt đối không ném lỗi dừng tác vụ
+    // chờ người dùng bấm Tiếp tục/Bắt đầu lại.
+    else -> FailureClass.Temporary
 }
