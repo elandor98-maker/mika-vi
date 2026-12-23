@@ -257,4 +257,14 @@ class ReasoningSettingsTest {
             }
         }
     }
+
+    @Test fun xingchiForcedMaxCapsAtHighStationAccepts() {
+        // Trạm Xingchi chỉ chịu "high": xhigh 400, max rớt kết nối (kiểm chứng 23/12/2026).
+        val cfg = ProviderConfig("x", ProviderConfig.Kind.OpenAiResponses, "https://xingchiapi.com/v1", "gpt-6.3-astra", caps)
+        assertEquals("high", ReasoningOptions.forcedMax(cfg, null, "max"))
+        val listed = ListedModel("gpt-6.3-astra", reasoningEfforts = listOf("low", "high", "xhigh", "max"))
+        assertEquals("high", ReasoningOptions.forcedMax(cfg, listed, null))
+        val other = cfg.copy(baseUrl = "https://example.test/v1")
+        assertEquals("max", ReasoningOptions.forcedMax(other, null, null))
+    }
 }
