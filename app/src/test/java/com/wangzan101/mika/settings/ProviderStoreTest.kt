@@ -1769,6 +1769,30 @@ class ProviderStoreTest {
         assertEquals(120_000L, clock)
     }
 
+    // Trạm trả Retry-After 44 phút (2.640.000ms): cooldown phải kẹp trần 120 giây,
+    // không được im lặng trọn 44 phút (anh bắt 23/12/2026).
+    @Test fun rateLimitedRetryAfterCappedAtTwoMinutes() = runTest {
+        assertEquals(120_000L, keyCooldownMs(ModelError.RateLimited(2_640_000L)))
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
+        var clock = 0L
+        var calls = 0
+        val only = object : ChatModel {
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+                calls++
+                if (calls < 2) throw ModelError.RateLimited(2_640_000L)
+                return ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
+            }
+        }
+        val model = FailoverChatModel(
+            listOf(only), nowMs = { clock }, neverStop = true,
+            delayer = { clock += it },
+        )
+        model.complete("s", emptyList(), emptyList())
+        assertEquals(2, calls)
+        assertEquals(120_000L, clock)
+    }
+
     // Anh chốt 23/12/2026: mọi key chết thì giữ nhiệm vụ chờ key mới, tự chạy tiếp — không
     // dừng ở trạng thái Chưa hoàn thành chờ bấm Tiếp tục/Bắt đầu lại.
     @Test fun allAuthFailureWaitsForNewKeyThenResumes() = runTest {
