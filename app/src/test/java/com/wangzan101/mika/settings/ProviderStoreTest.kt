@@ -1092,7 +1092,9 @@ class ProviderStoreTest {
         used[limited.id] = 10_000
 
         s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
-        assertEquals(1, waits)
+        // Hai lần chờ: chờ lượt ngày mở lại ở lớp bọc, rồi chuỗi dựng lại tôn trọng
+        // cooldown đã lưu đĩa của chính key đó trước khi gọi lại (Phòng AI 3.12).
+        assertEquals(2, waits)
         assertEquals(listOf(limited.id), seen.map { it.providerId })
     }
 
