@@ -205,7 +205,30 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             override fun delivered(key: String) = TriggerRuntime.delivered(app, key)
             override fun actionFailed(key: String, reason: String) = TriggerRuntime.actionFailed(app, key, reason)
         }, conversations, scope, records = com.wangzan101.mika.record.RunStore(app).reader(), label = labels::label,
-            appLabel = { com.wangzan101.mika.confirm.ConfirmationNotifier.appLabel(app, it) })
+            appLabel = { com.wangzan101.mika.confirm.ConfirmationNotifier.appLabel(app, it) },
+            // Tự phục hồi: nhiệm vụ đứt giữa chừng tự xếp lại vào hàng đợi bền (kèm checkpoint bước đã làm),
+            // đánh thức TaskService chạy tiếp ngay; app/trạm rớt nữa thì vòng này lặp lại tới khi xong.
+            resume = { run, summary ->
+                val attempt = run.resumeAttempts + 1
+                val text = buildString {
+                    append("Nhiệm vụ anh giao bị đứt giữa chừng (rớt phiên/trạm), tự nối làm tiếp lần ")
+                    append(attempt).append(" tới khi hoàn thành mới báo anh. Nhiệm vụ gốc: ")
+                    append(run.userText ?: run.goal)
+                    if (!summary.isNullOrBlank()) append("\nCheckpoint bước đã làm trước khi đứt: ").append(summary)
+                    append("\nKiểm tra trạng thái thật hiện tại trước, bước nào xong rồi không làm lại, kẹt thì đổi cách, chỉ dừng khi hoàn thành hoặc cảnh báo cứng thật.")
+                }
+                val item = com.wangzan101.mika.task.QueuedFollowUp(
+                    id = "resume:" + run.id.value + ":" + attempt,
+                    conversationId = run.threadId, text = text,
+                    createdAt = System.currentTimeMillis(),
+                    source = com.wangzan101.mika.task.QueuedSource.Fallback,
+                    channelPeer = run.channelPeer, channelMessageId = null,
+                    resumeAttempts = attempt,
+                )
+                val queued = followUpQueue.add(item)
+                if (queued) TaskService.drainFollowUps(app, run.threadId)
+                queued
+            })
     }
 
     /** 站点登记表(登录过的网站等):设置页和标签池共用。 */
@@ -419,6 +442,12 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         scope.launch { taskRecovery.recover() }
         // 上次进程被杀时没结束的运行:现在就标为中断并告知,不等任务服务起来
         if (!quit) runRecovery.recover().let { if (it.isNotEmpty()) Log.w("MikaTask", "${it.size} runs interrupted by process restart") }
+        // Hàng đợi bền còn nhiệm vụ chờ (kể cả nhiệm vụ tự nối sau rớt phiên): tự dậy chạy tiếp,
+        // không chờ anh mở đúng hội thoại. Khởi động lại máy cũng đi qua đường này (BootRestoreReceiver kéo app dậy).
+        if (!quit) scope.launch {
+            followUpQueue.changes.value.map { it.conversationId }.distinct()
+                .forEach { TaskService.drainFollowUps(this@MikaApp, it) }
+        }
         // 用户已绑定并打开微信渠道时恢复监听；完全退出期间由各运行入口统一拒绝补起
         wechat.ensureRunning()
         // 先对一下设备时区;退出期间不排闹钟,重新打开时再补排

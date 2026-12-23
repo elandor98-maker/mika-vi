@@ -945,7 +945,16 @@ class ProviderStore(
         // hết hạn mức/bị giới hạn, FailoverChatModel tự chuyển sang KEY KẾ TIẾP CỦA CÙNG NHÀ trước,
         // hết key của nhà đó mới sang nhà kế tiếp; thời gian "bỏ qua" (cooldown) của nó tính theo từng
         // mắt xích = từng key, và nhà chỉ có 1 key thì hành vi y hệt như trước.
-        val built = chain.flatMap { cfg -> keyLinks(cfg, role, session).map { (m, link) -> Triple(m, link, cfg) } }
+        val built = chain.flatMap { cfg -> keyLinks(cfg, role, session).map { (m, link) -> Triple(m, link, cfg) } } +
+            // Tự phục hồi khi trạm chập (anh chốt 23/12/2026): mô hình chính đang suy luận Cao/trên Cao
+            // thì nối cuối chuỗi bản sao của nhà chính ở mức Trung rồi Thấp. Mắt xích Cao sập/cooldown
+            // là chuỗi tự hạ mức chạy tiếp thay vì đứng chờ; lần gọi sau mắt xích Cao sẵn sàng lại
+            // được thử trước nên tự nâng lại Cao. Cài đặt mức của anh không bị đổi.
+            if (role == ModelRole.Main && _roles.value.reasoningEffort(role) in listOf("high", "xhigh", "max")) {
+                listOf("medium", "low").flatMap { effort ->
+                    keyLinks(primary, role, session, effortOverride = effort).map { (m, link) -> Triple(m, link, primary) }
+                }
+            } else emptyList()
         // Kể cả chuỗi chỉ có MỘT mắt xích cũng bọc FailoverChatModel (nó ủy thác thẳng cho mắt xích đó,
         // hành vi gọi y hệt): nhờ vậy trạng thái key — đang chạy key nào, key nào vừa sập — luôn được
         // ghi nhận (v3.4), thay vì chỉ ghi khi có từ hai mắt xích trở lên.
@@ -984,11 +993,11 @@ class ProviderStore(
     }
 
     /** Các mắt xích của một cấu hình trong chuỗi dự phòng: mỗi key một mắt xích (theo thứ tự đã lưu), kèm danh tính mắt xích. */
-    private fun keyLinks(cfg: ProviderConfig, role: ModelRole, session: ModelSession): List<Pair<ChatModel, ServingLink>> {
+    private fun keyLinks(cfg: ProviderConfig, role: ModelRole, session: ModelSession, effortOverride: String? = null): List<Pair<ChatModel, ServingLink>> {
         val providerName = provider(cfg.providerId)?.name ?: cfg.name
         // Hai nhà đăng nhập bằng tài khoản: thứ lưu trong "key" là phiên đăng nhập duy nhất, không có nhiều key.
         if (cfg.kind == ProviderConfig.Kind.ChatGpt || cfg.kind == ProviderConfig.Kind.Xai) {
-            return listOf(buildMetered(cfg, role, session) to ServingLink(cfg.providerId, providerName, 1, 1, cfg.model))
+            return listOf(buildMetered(cfg, role, session, effortOverride = effortOverride) to ServingLink(cfg.providerId, providerName, 1, 1, cfg.model))
         }
         val all = providerKeys(cfg.providerId).filter { it.isNotBlank() }
         if (all.size <= 1) {
@@ -996,12 +1005,12 @@ class ProviderStore(
             // tổng hợp tạm của chuỗi pool (xem [poolConfigFor]) không nằm trong _configs nên tra theo
             // id không ra; key lấy từ danh sách đã lưu là cùng một key, hành vi với cấu hình thật không đổi.
             return listOf(
-                buildMetered(cfg, role, session, keyOverride = all.firstOrNull()) to
+                buildMetered(cfg, role, session, keyOverride = all.firstOrNull(), effortOverride = effortOverride) to
                     ServingLink(cfg.providerId, providerName, if (all.isEmpty()) 0 else 1, all.size, cfg.model),
             )
         }
         return all.mapIndexed { i, key ->
-            buildMetered(cfg, role, session, keyOverride = key) to ServingLink(cfg.providerId, providerName, i + 1, all.size, cfg.model)
+            buildMetered(cfg, role, session, keyOverride = key, effortOverride = effortOverride) to ServingLink(cfg.providerId, providerName, i + 1, all.size, cfg.model)
         }
     }
 
@@ -1079,7 +1088,7 @@ class ProviderStore(
      * [keyOverride] cho trước thì dùng đúng key đó (mắt xích xoay vòng key, xem [keyLinks]);
      * không cho thì dùng key đầu của nhà như trước nay.
      */
-    private fun buildMetered(cfg: ProviderConfig, role: ModelRole, session: ModelSession, keyOverride: String? = null): ChatModel {
+    private fun buildMetered(cfg: ProviderConfig, role: ModelRole, session: ModelSession, keyOverride: String? = null, effortOverride: String? = null): ChatModel {
         val p = provider(cfg.providerId)
         val source = UsageSource(cfg.providerId, p?.name ?: cfg.name, cfg.model, UsagePurpose.of(role))
         val listed = listedOf(cfg)
@@ -1089,7 +1098,7 @@ class ProviderStore(
             compactionTriggerTokens = settings.triggerTokens,
         ))
         return modelFactory(configured, keyOverride ?: apiKey(cfg.id), listed?.endpoint, ClientSetup(
-            headers(p?.sessionHeader, session, cfg.baseUrl), reasoningEffort = _roles.value.reasoningEffort(role),
+            headers(p?.sessionHeader, session, cfg.baseUrl), reasoningEffort = effortOverride ?: _roles.value.reasoningEffort(role),
             thinkingTypes = listed?.thinkingTypes, readTimeoutSeconds = settings?.readTimeoutSeconds,
         )).metered(source, usage, ::checkDailyBudget)
     }

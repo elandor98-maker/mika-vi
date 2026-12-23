@@ -44,12 +44,13 @@ class RunRecoveryTest {
         override fun actionFailed(key: String, reason: String) {}
     }
 
-    private inner class Rig(val scope: TestScope, channelId: String = LocalChannel.ID, records: RunRecords? = null) {
+    private inner class Rig(val scope: TestScope, channelId: String = LocalChannel.ID, records: RunRecords? = null,
+        resume: ((StoredRun, String?) -> Boolean)? = null) {
         val store = MemoryRunStore()
         val channel = RecordingChannel(channelId)
         val outbox = Outbox()
         val conversations = ConversationStore(tmp.newFolder())
-        val recovery = RunRecovery(store, outbox, { channel }, NoTriggers, conversations, scope, records)
+        val recovery = RunRecovery(store, outbox, { channel }, NoTriggers, conversations, scope, records, resume = resume)
     }
 
     private fun run(id: String, phase: RunPhase = RunPhase.Running) = StoredRun(RunId(id), "thread-$id", "目标 $id", phase)
@@ -197,5 +198,37 @@ class RunRecoveryTest {
 
         assertEquals("明天会下雨吗", rig.conversations.turns("thread-c").single().userText)
         assertTrue(rig.channel.sent.none { it.toString().contains("<untrusted>") || it.toString().contains("Baseline") })
+    }
+
+    // Tu phuc hoi: nhiem vu dang chay rot phien -> tu noi, khong bao dut, run cu dong
+    @Test fun interruptedRunningTaskAutoResumes() = runTest(UnconfinedTestDispatcher()) {
+        val resumed = mutableListOf<String>()
+        val rig = Rig(this, resume = { run, _ -> resumed += run.id.value; true })
+        rig.store.save(run("a"))
+        rig.recovery.recover()
+        assertEquals(listOf("a"), resumed)
+        assertEquals(RunPhase.Ended, rig.store.get(RunId("a"))?.phase)
+        assertTrue(rig.channel.sent.isEmpty())
+        assertTrue(rig.conversations.turns("thread-a").isEmpty())
+    }
+
+    // Anh dang giu (Paused/WaitingUser) thi khong tu cuop, bao nhu cu
+    @Test fun pausedTaskIsNotAutoResumed() = runTest(UnconfinedTestDispatcher()) {
+        val resumed = mutableListOf<String>()
+        val rig = Rig(this, resume = { run, _ -> resumed += run.id.value; true })
+        rig.store.save(run("p", RunPhase.Paused("anh giu")))
+        rig.recovery.recover()
+        assertTrue(resumed.isEmpty())
+        assertEquals(listOf("interrupted:p"), rig.channel.sent.map { it.id })
+    }
+
+    // Qua tran tu noi thi bao cung, khong vong lap vo han
+    @Test fun resumeAttemptCapFallsBackToNotice() = runTest(UnconfinedTestDispatcher()) {
+        val resumed = mutableListOf<String>()
+        val rig = Rig(this, resume = { run, _ -> resumed += run.id.value; true })
+        rig.store.save(run("x").copy(resumeAttempts = RunRecovery.MAX_RESUME_ATTEMPTS))
+        rig.recovery.recover()
+        assertTrue(resumed.isEmpty())
+        assertEquals(listOf("interrupted:x"), rig.channel.sent.map { it.id })
     }
 }

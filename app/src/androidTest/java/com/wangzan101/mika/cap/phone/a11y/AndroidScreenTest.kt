@@ -81,7 +81,7 @@ class AndroidScreenTest {
             assertTrue("$e", e.bounds.size == 4 && e.bounds.all { it in 0..999 })
             assertTrue("$e", e.centerX in 0 until 720 && e.centerY in 0 until 1600)
         }
-        assertNotNull(screen.screenshotPng())
+        assertNotNull(screen.screenshotPng(force = true))
         assertEquals(ScreenState.NORMAL, screen.checkScreen().state)
     }
 

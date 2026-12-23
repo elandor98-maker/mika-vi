@@ -15,6 +15,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.File
@@ -38,6 +39,8 @@ data class QueuedFollowUp(
     val provenance: RunProvenance = RunProvenance(),
     val channelPeer: ChannelPeer? = null,
     val channelMessageId: String? = null,
+    /** Phòng AI tự phục hồi: hạng mục này là lần tự nối thứ mấy của nhiệm vụ gốc. */
+    val resumeAttempts: Int = 0,
 )
 
 /** 排队项的落盘方式,测试里换成内存实现。 */
@@ -77,6 +80,7 @@ class FileFollowUpQueueStore(private val file: File) : FollowUpQueueStore {
                     provenance = provenance(o),
                     channelPeer = channelPeer(o),
                     channelMessageId = o["channelMessageId"]?.jsonPrimitive?.contentOrNull,
+                    resumeAttempts = o["resumeAttempts"]?.jsonPrimitive?.intOrNull ?: 0,
                 )
             }.distinctBy { it.id }
         }.getOrElse {
@@ -108,6 +112,7 @@ class FileFollowUpQueueStore(private val file: File) : FollowUpQueueStore {
                     put("threadId", peer.threadId)
                 }) }
                 put("channelMessageId", q.channelMessageId)
+                put("resumeAttempts", q.resumeAttempts)
             }
         }).toString()
         val temp = File(file.parentFile, file.name + ".tmp")

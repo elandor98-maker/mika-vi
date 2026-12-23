@@ -13,12 +13,12 @@ import kotlin.random.Random
  * 纯函数:抖动由 [jitter] 给(0..1),测试里换成定值。
  */
 class RetryPolicy(
-    val maxRetries: Int = 8,
+    val maxRetries: Int = 60,
     private val baseMs: Long = 2_000,
     private val maxBackoffMs: Long = 60_000,
     private val retryAfterCapMs: Long = 120_000,
     /** 一个任务里所有重试等待加起来的上限。 */
-    val taskWaitBudgetMs: Long = 15 * 60_000,
+    val taskWaitBudgetMs: Long = 4 * 60 * 60_000,
     private val jitter: () -> Double = { Random.nextDouble() },
 ) {
     init {

@@ -39,6 +39,8 @@ class FileRunStateStore(private val file: File) : RunStore {
                     o["userText"]?.jsonPrimitive?.contentOrNull,
                     o["followUpId"]?.jsonPrimitive?.contentOrNull,
                     o["recordId"]?.jsonPrimitive?.contentOrNull,
+                    o["resumeAttempts"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
+                    o["interruptedFrom"]?.jsonPrimitive?.contentOrNull,
                 )
             }
         }.onFailure {
@@ -65,6 +67,8 @@ class FileRunStateStore(private val file: File) : RunStore {
             put("userText", r.userText)
             put("followUpId", r.followUpId)
             put("recordId", r.recordId)
+            put("resumeAttempts", r.resumeAttempts)
+            put("interruptedFrom", r.interruptedFrom)
         } }).toString()
         val temp = File(file.parentFile, file.name + ".tmp")
         FileOutputStream(temp).use { out -> out.write(json.toByteArray(Charsets.UTF_8)); out.fd.sync() }

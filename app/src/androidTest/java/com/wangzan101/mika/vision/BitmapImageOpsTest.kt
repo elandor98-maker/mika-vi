@@ -51,7 +51,7 @@ class BitmapImageOpsTest {
     /** 等画面稳定(过渡动画结束)后取一帧。 */
     private fun DeviceSupport.Agent.settledFrame(): ByteArray {
         Thread.sleep(1_000)
-        val png = runBlocking { screen.screenshotPng() }
+        val png = runBlocking { screen.screenshotPng(force = true) }
         assertNotNull("no frame from the agent display", png)
         return png!!
     }

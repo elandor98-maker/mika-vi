@@ -60,7 +60,8 @@ class TaskCenter<R : Any>(
         }
         val run = create(conversationId, goal)
         val record = StoredRun(RunId(keyOf(run)), conversationId, goal, RunPhase.Preparing,
-            channelPeer = channelPeer, channelMessageId = channelMessageId, followUpId = followUp?.id)
+            channelPeer = channelPeer, channelMessageId = channelMessageId, followUpId = followUp?.id,
+            resumeAttempts = followUp?.resumeAttempts ?: 0)
         return if (!sameConversation && running.size < limit().max) {
             store.save(record)
             running += run

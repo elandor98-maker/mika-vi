@@ -17,5 +17,12 @@ class BootRestoreReceiver : BootRestoreHandler() {
         if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) TriggerRuntime.syncTimeZone(context)
         // 开机时局域网那种电脑连接开着就重新监听(USB 那种不跨重启:换了开机编号,这里已按关着算,上次的连接信息也清掉)
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) (context.applicationContext as com.wangzan101.mika.MikaApp).mcp.ensureRunning()
+        // Khởi động lại máy: nhiệm vụ đang dở/hàng đợi bền tự dậy làm tiếp (MikaApp.onCreate đã drain;
+        // ở đây đánh thức TaskService cho từng hội thoại còn hàng chờ, phòng khi app đã sống sẵn).
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            val app = context.applicationContext as com.wangzan101.mika.MikaApp
+            app.followUpQueue.changes.value.map { it.conversationId }.distinct()
+                .forEach { com.wangzan101.mika.task.TaskService.drainFollowUps(app, it) }
+        }
     }
 }

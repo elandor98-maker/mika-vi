@@ -242,10 +242,49 @@ class AndroidScreen(
         TargetApp(pkg, task, userOf(task))
     }.distinctUntilChanged { a, b -> a.packageName == b.packageName && a.userId == b.userId }
 
-    override suspend fun screenshotPng(): ByteArray? = withContext(Dispatchers.IO) {
+    override suspend fun screenshotPng(): ByteArray? = screenshotPng(force = false)
+
+    /**
+     * Chụp chỉ khi cây kém hoặc caller ép (quy trình Astra 23/12, [ObservationPolicy.decide]):
+     * cây đủ node bấm được có chữ thì trả null, không mã hoá ảnh, model quyết bằng cây.
+     * [force]=true dành cho caller buộc phải nhìn (tool screenshot model bấm, vision
+     * locator) — đường đó hiện gọi qua giao diện ScreenPort không mang cờ ép, nên
+     * core cần nối cờ này thì mới hết bị chặn khi cây đủ (ghi rõ ở báo cáo lane).
+     */
+    suspend fun screenshotPng(force: Boolean): ByteArray? = withContext(Dispatchers.IO) {
         // 黑图没有可用画面信息,也不能凭它区分安全窗口和合成失败;不要交给模型或 OCR。
         if (!frameServable() || frameBlack() == true) return@withContext null
+        if (!force && hasDisplay) {
+            if (treeSuffices()) return@withContext null
+        } else {
+            ObservationPolicy.logDecision(
+                ObservationPolicy.Strategy.ScreenshotCrop, actionableNodes = -1,
+                hasWindow = hasDisplay, force = force,
+            )
+        }
         ObservationPolicy.timed("screenshot-png") { display.current?.latestFramePng() }
+    }
+
+    /**
+     * Ảnh gửi model khi buộc phải nhìn: crop [crop] (null = cả khung), cạnh dài
+     * ≤960, JPEG ~70 (xem AgentDisplay.latestFrameModelJpeg). Cùng luật decide
+     * như [screenshotPng]: cây đủ và không [force] thì null. Chưa nối vào
+     * ScreenPort/model tool (core) — caller nội bộ dùng trực tiếp.
+     */
+    suspend fun screenshotModelJpeg(force: Boolean = false, crop: Rect? = null): ByteArray? =
+        withContext(Dispatchers.IO) {
+            if (!frameServable() || frameBlack() == true) return@withContext null
+            if (!force && hasDisplay && treeSuffices()) return@withContext null
+            display.current?.latestFrameModelJpeg(crop)
+        }
+
+    /** Cây hiện tại đủ để quyết định không cần ảnh chưa; ghi log strategy mỗi lần hỏi. */
+    private fun treeSuffices(): Boolean {
+        val r = ObservationPolicy.timed("tree-read-for-screenshot-decide") { read() }
+        val actionable = r.entries.count { it.element.clickable && it.element.name.isNotBlank() }
+        val strategy = ObservationPolicy.decide(actionable, r.anyAppWindow, force = false)
+        ObservationPolicy.logDecision(strategy, actionable, r.anyAppWindow, force = false)
+        return strategy == ObservationPolicy.Strategy.AccessibilityTree
     }
 
     /** 最近一次启动开始的单调时钟时刻（纳秒），与虚拟屏生产者的帧时间戳比较。 */
@@ -323,10 +362,45 @@ class AndroidScreen(
         withEventClock { clock -> clock.awaitQuiet(QUIET_MS, timeoutMs) }
     }
 
-    /** 这块虚拟屏的下一条界面事件(悬停一类不算);屏还没开时等满时限。 */
+    /**
+     * 这块虚拟屏的下一条界面事件(悬停一类不算);屏还没开时等满时限。
+     * Sự kiện đầu tiên tới thì gộp đợt dày phía sau (debounce
+     * [ObservationPolicy.EVENT_DEBOUNCE_MS], trần [ObservationPolicy.EVENT_DEBOUNCE_CAP_MS],
+     * không vượt [timeoutMs]) rồi mới trả true: caller đọc cây một lần lúc màn
+     * đã yên ngắn thay vì đọc giữa chừng animation. Đã thấy sự kiện thì hết
+     * hạn trong lúc gộp vẫn trả true.
+     */
     override suspend fun awaitChange(timeoutMs: Long): Boolean = withContext(Dispatchers.IO) {
         if (!hasDisplay) { delay(timeoutMs.coerceAtLeast(0)); return@withContext false }
-        withTimeoutOrNull(timeoutMs.coerceAtLeast(0)) { a11y.eventsFor(displayId).first { it.eventType and IGNORED_EVENTS == 0 } } != null
+        val budget = timeoutMs.coerceAtLeast(0)
+        val deadline = SystemClock.uptimeMillis() + budget
+        coroutineScope {
+            val events = Channel<Unit>(Channel.CONFLATED)
+            val job = launch(start = CoroutineStart.UNDISPATCHED) {
+                a11y.eventsFor(displayId).collect {
+                    if (it.eventType and IGNORED_EVENTS == 0) events.trySend(Unit)
+                }
+            }
+            try {
+                withTimeoutOrNull(budget) { events.receive() } ?: return@coroutineScope false
+                coalesceEvents(events, deadline)
+                true
+            } finally { job.cancel(); events.close() }
+        }
+    }
+
+    /**
+     * Nuốt sự kiện dồn dập tới khi yên [ObservationPolicy.EVENT_DEBOUNCE_MS],
+     * tối đa [ObservationPolicy.EVENT_DEBOUNCE_CAP_MS] kể từ lúc gọi và không
+     * quá [deadline] (mốc uptimeMillis). Kênh conflated: sự kiện dày tự gộp.
+     */
+    private suspend fun coalesceEvents(events: Channel<*>, deadline: Long) {
+        val cap = minOf(deadline, SystemClock.uptimeMillis() + ObservationPolicy.EVENT_DEBOUNCE_CAP_MS)
+        while (true) {
+            val wait = minOf(ObservationPolicy.EVENT_DEBOUNCE_MS, cap - SystemClock.uptimeMillis())
+            if (wait <= 0) return
+            if (withTimeoutOrNull(wait) { events.receive() } == null) return
+        }
     }
 
     override suspend fun waitFor(condition: String, value: String?, timeoutMs: Long): Boolean = withContext(Dispatchers.IO) {
@@ -354,15 +428,23 @@ class AndroidScreen(
                     }
                 }
                 if (matched()) return@coroutineScope true
-                withTimeoutOrNull(timeoutMs.coerceAtLeast(0)) {
-                    while (true) {
-                        val activityEvent = changed.receive()
-                        if (condition == "activity") {
-                            if (activityEvent) return@withTimeoutOrNull true
-                        } else if (matched()) return@withTimeoutOrNull true
+                // Sự kiện đẩy + debounce: đợt sự kiện dày chỉ kiểm lại cây một
+                // lần khi màn yên ngắn, không đọc cây lặp mỗi event. Riêng
+                // activity: sự kiện khớp là điều kiện luôn, trả ngay không gộp.
+                val deadline = SystemClock.uptimeMillis() + timeoutMs.coerceAtLeast(0)
+                while (true) {
+                    val remaining = deadline - SystemClock.uptimeMillis()
+                    if (remaining <= 0) return@coroutineScope false
+                    val activityEvent = withTimeoutOrNull(remaining) { changed.receive() }
+                        ?: return@coroutineScope false
+                    if (condition == "activity") {
+                        if (activityEvent) return@coroutineScope true
+                    } else {
+                        coalesceEvents(changed, deadline)
+                        if (matched()) return@coroutineScope true
                     }
-                    @Suppress("UNREACHABLE_CODE") false
-                } ?: false
+                }
+                @Suppress("UNREACHABLE_CODE") false
             } finally { job.cancel(); changed.close() }
         }
     }
@@ -423,14 +505,105 @@ class AndroidScreen(
             clock.mark()
             touch(pacing.within(rect.left, rect.top, rect.right, rect.bottom))
         }
-        if (target == null) return@withContext verified(relocatedTo = relocatedTo) {
+        val result = if (target == null) verified(relocatedTo = relocatedTo) {
             touch(pacing.within(rect.left, rect.top, rect.right, rect.bottom))
+        } else {
+            val outward = ClickFallback.mayBeOutward(ScreenReader.labelOf(node), node.viewIdResourceName) ||
+                ClickFallback.mayBeOutward(ScreenReader.labelOf(target), target.viewIdResourceName)
+            verified(relocatedTo = relocatedTo, fallback = touchFallback, retryWhenUnchanged = !outward) {
+                target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
         }
-        val outward = ClickFallback.mayBeOutward(ScreenReader.labelOf(node), node.viewIdResourceName) ||
-            ClickFallback.mayBeOutward(ScreenReader.labelOf(target), target.viewIdResourceName)
-        verified(relocatedTo = relocatedTo, fallback = touchFallback, retryWhenUnchanged = !outward) {
-            target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        // Chạm thành công mới ghi cache nút quen (package, nhãn) cho tapText/sequence.
+        if (result is ActionResult.Ok) {
+            ObservationPolicy.cacheTap(
+                node.packageName?.toString(), ScreenReader.labelOf(node), rect.centerX(), rect.centerY(),
+            )
         }
+        result
+    }
+
+    /**
+     * Chạm phần tử theo nhãn chữ trên cây hiện tại, tại máy, không qua model.
+     * Cache tọa độ chỉ để phân biệt khi nhiều phần tử trùng nhãn và chỉ khi
+     * điểm cache còn nằm trong bounds hiện tại của một phần tử trùng nhãn
+     * ([ObservationPolicy.cachedMatches]); chạm vào tâm hiện tại của phần tử
+     * đó, không chạm mù tọa độ cũ. Không thấy nhãn thì xoá cache và báo lỗi.
+     */
+    suspend fun tapText(label: String): ActionResult = withContext(Dispatchers.IO) {
+        if (!hasDisplay) return@withContext NO_APP_OPEN
+        val want = label.trim()
+        if (want.isEmpty()) return@withContext ActionResult.Failed("empty_label")
+        val r = ObservationPolicy.timed("tree-read-for-tap-text") { read() }
+        val matches = r.entries.filter { it.element.name.equals(want, ignoreCase = true) }
+        if (matches.isEmpty()) {
+            ObservationPolicy.invalidateTap(r.topPackage, want)
+            return@withContext ActionResult.Failed("text_not_found")
+        }
+        val clickable = matches.filter { it.element.clickable }
+        val pool = clickable.ifEmpty { matches }
+        val cached = ObservationPolicy.cachedTap(r.topPackage, want)
+        val chosen = when {
+            pool.size == 1 -> pool.single()
+            cached != null -> pool.filter { e ->
+                val b = Rect().also(e.node::getBoundsInScreen)
+                ObservationPolicy.cachedMatches(cached, b.left, b.top, b.right, b.bottom)
+            }.singleOrNull() ?: return@withContext ActionResult.Failed("ambiguous_text")
+            else -> return@withContext ActionResult.Failed("ambiguous_text")
+        }
+        if (cached != null) Log.i(
+            ObservationPolicy.TAG,
+            "tap-text label=$want cached=$cached center=${chosen.element.centerX},${chosen.element.centerY}",
+        )
+        val result = tapXY(chosen.element.centerX, chosen.element.centerY)
+        if (result is ActionResult.Ok) {
+            ObservationPolicy.cacheTap(r.topPackage, want, chosen.element.centerX, chosen.element.centerY)
+        }
+        result
+    }
+
+    /** Một bước sequence tại máy (xem [runSequence]). */
+    sealed interface SeqStep {
+        data class TapText(val label: String) : SeqStep
+        data class WaitFor(val condition: String, val value: String?, val timeoutMs: Long) : SeqStep
+        data object Back : SeqStep
+        data object Home : SeqStep
+    }
+
+    data class SeqStepResult(val step: SeqStep, val ok: Boolean, val detail: String)
+
+    /**
+     * Sequence/macro tại máy, một lần gọi chạy hết chuỗi (quy trình Astra 23/12:
+     * việc đã biết xử lý tại máy, không qua mạng/model từng bước). Giữa các bước
+     * chờ điều kiện bằng [waitFor] (sự kiện đẩy + debounce). Lệch kỳ vọng
+     * (không thấy chữ, chờ hết hạn, Back/Home lỗi) là dừng ngay, trả kết quả
+     * từng bước đã chạy; bước chưa chạy không có trong danh sách.
+     * Chưa thêm tool model mới (rủi ro schema core): caller nội bộ gọi trực tiếp.
+     */
+    suspend fun runSequence(steps: List<SeqStep>): List<SeqStepResult> {
+        val results = mutableListOf<SeqStepResult>()
+        for (step in steps) {
+            val started = SystemClock.uptimeMillis()
+            val result = when (step) {
+                is SeqStep.TapText -> tapText(step.label).let {
+                    SeqStepResult(step, it is ActionResult.Ok, it.toString())
+                }
+                is SeqStep.WaitFor -> waitFor(step.condition, step.value, step.timeoutMs).let {
+                    SeqStepResult(step, it, "waitFor(${step.condition},${step.value})=$it")
+                }
+                SeqStep.Back -> back().let { SeqStepResult(step, it is ActionResult.Ok, it.toString()) }
+                SeqStep.Home -> pressKey(KeyEvent.KEYCODE_HOME).let {
+                    SeqStepResult(step, it is ActionResult.Ok, it.toString())
+                }
+            }
+            Log.i(
+                ObservationPolicy.TAG,
+                "sequence step=${step.javaClass.simpleName} ok=${result.ok} ${SystemClock.uptimeMillis() - started}ms",
+            )
+            results += result
+            if (!result.ok) break
+        }
+        return results
     }
 
     override suspend fun tapXY(x: Int, y: Int): ActionResult = withContext(Dispatchers.IO) {

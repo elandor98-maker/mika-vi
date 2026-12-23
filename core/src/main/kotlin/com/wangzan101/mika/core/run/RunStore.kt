@@ -20,6 +20,10 @@ data class StoredRun(
     val followUpId: String? = null,
     /** 详细运行记录的编号;进程中断后只读它生成交代,不据此重放工具调用。 */
     val recordId: String? = null,
+    /** Phòng AI tự phục hồi: nhiệm vụ này đã tự nối lại mấy lần sau khi rớt phiên/trạm (chống vòng lặp vô hạn). */
+    val resumeAttempts: Int = 0,
+    /** Pha lúc bị đánh dấu gián đoạn (Running/Paused/WaitingUser...): chỉ tự nối khi đang chạy thật, không cướp việc anh đang giữ. */
+    val interruptedFrom: String? = null,
 )
 
 interface RunStore {
@@ -30,7 +34,7 @@ interface RunStore {
     /** 重启时逐个标记中断，不能静默把工具调用再跑一遍。[live] 里是此刻还在跑的运行,不动它们。 */
     fun interruptUnfinished(live: Set<RunId> = emptySet()): List<StoredRun> {
         val interrupted = all().filter { it.phase != RunPhase.Ended && it.phase != RunPhase.Interrupted && it.id !in live }
-        interrupted.forEach { save(it.copy(phase = RunPhase.Interrupted)) }
+        interrupted.forEach { save(it.copy(phase = RunPhase.Interrupted, interruptedFrom = it.phase::class.simpleName)) }
         return interrupted
     }
 }

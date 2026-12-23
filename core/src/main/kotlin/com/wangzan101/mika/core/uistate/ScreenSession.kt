@@ -33,6 +33,7 @@ import com.wangzan101.mika.core.tool.ToolExecution
 import com.wangzan101.mika.core.tool.Verb
 import com.wangzan101.mika.core.tool.okObj
 import com.wangzan101.mika.core.net.UrlHost
+import com.wangzan101.mika.core.perf.LatencyStats
 
 internal const val MAX_ELEMENTS = 200
 /** 一次全量屏幕之后最多接几次差异。 */
@@ -49,6 +50,14 @@ private const val RECENT_SNAPSHOTS = 8
 private const val ISSUED_MEMORY = 256
 /** 结果里「到上限了」那句话最多留这么长。 */
 private const val LIMIT_TEXT_MAX = 120
+/** Tên khâu đo độ trễ (LatencyStats): tách snapshot / đọc cây+OCR / diff / chụp / chờ ổn định / tổng từng đường. */
+private const val STAGE_SNAPSHOT = "snapshot"
+private const val STAGE_TREE_READ = "tree-read"
+private const val STAGE_DIFF = "diff"
+private const val STAGE_SCREENSHOT = "screenshot"
+private const val STAGE_SETTLE = "settle"
+private const val STAGE_OBSERVE = "observe"
+private const val STAGE_WITH_SCREEN = "with-screen"
 
 /** find_visually 找到的一个点:找的是什么、给的原文、视觉模型看到的字;不可逆判定都要看。[unverified]:只靠看图、没有佐证。 */
 internal class Located(val target: String, val text: String?, val seen: String?, val unverified: Boolean = false)
@@ -79,6 +88,8 @@ internal class ScreenSession(
         try { return block() } finally { textOnlyDepth-- }
     }
 
+    /** Độ trễ từng khâu của màn này (p50/p95/max/count), cho benchmark và chẩn đoán nút thắt. */
+    val latency = LatencyStats()
     val stabilizer = if (stableRefs) RefStabilizer(surface.family.snapshotPrefix) else null
     /** 模型最近一次拿到的屏幕(observe 或写操作结果里的 screen),差异的 base。 */
     private var shown: ModelSnapshot? = null
@@ -157,8 +168,10 @@ internal class ScreenSession(
     suspend fun peek(): ScreenSnapshot? = screenAttempt { screen.peek() }
 
     suspend fun observe(withImage: Boolean, adaptiveImage: Boolean = false, recordFrame: Boolean = true): ToolExecution {
-        val s = snapshot()
-        val (tree, ocr, ocrStatus) = readTree(s)
+        val observeStart = System.nanoTime()
+        val (s, snapshotMs) = latency.timed(STAGE_SNAPSHOT) { snapshot() }
+        val (treeRead, treeMs) = latency.timed(STAGE_TREE_READ) { readTree(s) }
+        val (tree, ocr, ocrStatus) = treeRead
         val imageReason = if (adaptiveImage && tree.poor) tree.reason else null
         val sendImage = withImage || imageReason != null
         stabilizer?.latest?.let { shown = it; chain.clear(); chain += it.snapshotId }
@@ -199,14 +212,26 @@ internal class ScreenSession(
             put("truncated", hidden > 0 || omitted > 0)
             if (omitted > 0) put("omitted", hidden + omitted)
         }
-        // 受保护或持续全黑的帧都不给视觉模型;后者仍保留可读控件供降级操作。
-        val png = if ((sendImage && textOnlyDepth == 0 || (recordFrames && recordFrame && textOnlyDepth == 0)) &&
-            !s.protected && s.captureError == null) screen.screenshotPng() else null
+        // Bỏ chụp full mặc định (quy trình Astra: đọc dữ liệu cấu trúc trước, nhìn ảnh sau):
+        // chỉ chụp khi sendImage thật (withImage tường minh, hoặc adaptive mà cây kém) hoặc
+        // ghi hình tường minh (recordFrames && recordFrame) mà cây kém. Cây tốt + adaptive thì
+        // không screenshotPng, frame=null, vẫn giữ nguyên elements/diff ở trên.
+        // Adaptive tắt + visionEnabled: caller truyền withImage=true nên sendImage=true, giữ hành vi cũ.
+        var screenshotMs: Long? = null
+        val png = if (shouldCapture(sendImage, recordFrames && recordFrame, tree.poor,
+                textOnlyDepth > 0, s.protected, s.captureError != null)) {
+            latency.timed(STAGE_SCREENSHOT) { screen.screenshotPng() }.also { screenshotMs = it.second }.first
+        } else null
         // 只有主模型能看图才留图；付款页和普通页面按同一规则处理
         val kept = png?.takeIf { visionEnabled }
         shots.remember(Recall(shotId, shots.step, s.packageName, kept, observationText(s, ocr.orEmpty())))
         val image = png.takeIf { sendImage }
-        return ToolExecution(content, image = image, frame = png, imageIds = listOfNotNull(image?.let { shotId }), observations = listOf(seen))
+        val observeMs = (System.nanoTime() - observeStart) / 1_000_000
+        latency.record(STAGE_OBSERVE, observeMs.toDouble())
+        // Field mới latencyMs (ms nguyên của lần gọi này), chỉ thêm, không đổi schema cũ.
+        val withLatency = JsonObject(content + ("latencyMs" to latencyJson(
+            "snapshot" to snapshotMs, "treeRead" to treeMs, "screenshot" to screenshotMs, "observe" to observeMs)))
+        return ToolExecution(withLatency, image = image, frame = png, imageIds = listOfNotNull(image?.let { shotId }), observations = listOf(seen))
     }
 
     /**
@@ -268,9 +293,12 @@ internal class ScreenSession(
      * base 或最近一次全量屏幕模型已看不到时发全量。读不到屏幕就照原样返回动作结果。
      */
     suspend fun withScreen(r: ToolExecution): ToolExecution {
+        val withScreenStart = System.nanoTime()
+        var settleMs: Long? = null
+        var snapshotMs: Long? = null
         val cur = try {
-            screen.waitStable(INLINE_SETTLE_MS)
-            snapshot()
+            settleMs = latency.timed(STAGE_SETTLE) { screen.waitStable(INLINE_SETTLE_MS) }.second
+            snapshotMs = latency.timed(STAGE_SNAPSHOT) { snapshot() }.second
             stabilizer!!.latest!!
         } catch (e: CancellationException) {
             throw e
@@ -283,8 +311,10 @@ internal class ScreenSession(
         // 连续差异最多 MAX_CHAIN_DIFFS 次就发一次全量:链越长越难读,压缩时要保留的往返也越多
         val seen = chain.isNotEmpty() && chain.size - 1 < MAX_CHAIN_DIFFS && (v == null || chain.all { it in v })
         val s = cur.screen
-        val (tree, ocr, ocrStatus) = readTree(s)
+        val (treeRead, treeMs) = latency.timed(STAGE_TREE_READ) { readTree(s) }
+        val (tree, ocr, ocrStatus) = treeRead
         val shotId = shots.next()
+        var diffMs: Long? = null
         val diff = if (s.protected) {
             // 受保护页面看不到画面和元素；下一次从全量重新开始
             shown = null; chain.clear()
@@ -294,7 +324,8 @@ internal class ScreenSession(
                 put("screenshotId", shotId)
             }
         } else {
-            val d = InterfaceUpdate.between(shown, cur, seen, modelElementsLimit)
+            val (d, measuredDiffMs) = latency.timed(STAGE_DIFF) { InterfaceUpdate.between(shown, cur, seen, modelElementsLimit) }
+            diffMs = measuredDiffMs
             shown = cur
             if (d["full"] == JsonPrimitive(true)) chain.clear()
             chain += cur.snapshotId
@@ -314,17 +345,29 @@ internal class ScreenSession(
         val text = observationText(s, ocr.orEmpty())
         // 和上一次读到的一样就不再记一遍,免得把较早的读屏挤出去
         val read = if (lastRead() != text) interfaceRead(s, ocr.orEmpty()) else null
-        // 和 observe 同样的规则:不可用画面不截;只有主模型能看图才留图回看
+        // Cùng điều kiện chụp với observe (xem shouldCapture): bỏ chụp full mặc định khi recordFrames=true.
+        // Cây tốt + adaptive: sendImage=false và ghi hình chỉ chụp khi cây kém, nên không screenshotPng,
+        // frame giữ null, diff InterfaceUpdate + elements ở trên vẫn nguyên. Adaptive tắt + visionEnabled:
+        // sendImage=true nên vẫn chụp/gửi ảnh như cũ. Chỉ model xem được ảnh mới giữ ảnh để xem lại.
         val imageReason = if (adaptiveVision && visionEnabled && tree.poor) tree.reason else null
         val sendImage = visionEnabled && (!adaptiveVision || imageReason != null)
-        val png = if ((recordFrames || sendImage) && textOnlyDepth == 0 && !s.protected && s.captureError == null) {
-            screenAttempt { screen.screenshotPng() }
+        var screenshotMs: Long? = null
+        val png = if (shouldCapture(sendImage, recordFrames, tree.poor,
+                textOnlyDepth > 0, s.protected, s.captureError != null)) {
+            latency.timed(STAGE_SCREENSHOT) { screenAttempt { screen.screenshotPng() } }
+                .also { screenshotMs = it.second }.first
         } else null
         val kept = png?.takeIf { visionEnabled }
         shots.remember(Recall(shotId, shots.step, s.packageName, kept, text))
         // 旧模式总附画面；分级模式只在元素明显不足时附画面。
         val attach = kept?.takeIf { sendImage && r.images.isEmpty() }
-        val shownDiff = if (imageReason == null) diff else JsonObject(diff + ("imageReason" to JsonPrimitive(imageReason)))
+        val withScreenMs = (System.nanoTime() - withScreenStart) / 1_000_000
+        latency.record(STAGE_WITH_SCREEN, withScreenMs.toDouble())
+        // Field mới latencyMs trong screen (ms nguyên của lần gọi này), chỉ thêm, không đổi schema cũ.
+        val shownDiff = JsonObject(diff +
+            (imageReason?.let { mapOf("imageReason" to JsonPrimitive(it)) } ?: emptyMap()) +
+            ("latencyMs" to latencyJson("settle" to settleMs, "snapshot" to snapshotMs, "treeRead" to treeMs,
+                "diff" to diffMs, "screenshot" to screenshotMs, "withScreen" to withScreenMs)))
         return r.with(content = JsonObject(r.content + ("screen" to onSurface(shownDiff))),
             frame = r.frame ?: png?.takeIf { recordFrames }, images = attach?.let { listOf(it) } ?: r.images,
             screenElements = ScreenJson.elements(s, modelElementsLimit).first, imageIds = if (attach != null) listOf(shotId) else r.imageIds).observing(read)
@@ -547,6 +590,35 @@ internal class ScreenSession(
         if (key == ScreenFamily.APP_PLACE || ScreenFamily.APP_PLACE !in o) return o
         return JsonObject(o.filterKeys { it != ScreenFamily.APP_PLACE } + (key to (o[ScreenFamily.APP_PLACE] ?: JsonNull)))
     }
+}
+
+/**
+ * Có chụp PNG ở bước này không (hàm thuần, tách ra để test). Điều kiện, theo quy trình Astra
+ * "đọc dữ liệu cấu trúc trước, nhìn ảnh sau" — bỏ chụp full mặc định:
+ * - Không bao giờ chụp khi [textOnly] (lệnh ghép chỉ giữ chữ), [protected] hay [captureError].
+ * - Chụp khi [sendImage] thật: caller đã tính sendImage từ withImage tường minh, hoặc
+ *   adaptiveVision mà cây Trợ năng kém (tree.poor), hoặc adaptive tắt + visionEnabled
+ *   (model cần ảnh mỗi bước — giữ hành vi cũ cho đường đó).
+ * - Ghi hình tường minh ([recordRequested]: recordFrames, ở observe kèm recordFrame) chỉ chụp
+ *   khi cây kém ([treePoor]); cây tốt thì cây + diff/elements đã đủ, không chụp chỉ để ghi hình.
+ * Hệ quả: cây tốt + adaptive (sendImage=false) dù recordFrames=true vẫn không chụp, frame=null.
+ */
+internal fun shouldCapture(
+    sendImage: Boolean,
+    recordRequested: Boolean,
+    treePoor: Boolean,
+    textOnly: Boolean,
+    protected: Boolean,
+    captureError: Boolean,
+): Boolean {
+    if (textOnly || protected || captureError) return false
+    if (sendImage) return true
+    return recordRequested && treePoor
+}
+
+/** Object latencyMs gọn cho content: chỉ khâu đã đo ở lần gọi này (ms nguyên), khâu không chạy thì bỏ qua. */
+private fun latencyJson(vararg stages: Pair<String, Long?>): JsonObject = buildJsonObject {
+    for ((name, ms) in stages) if (ms != null) put(name, ms)
 }
 
 /** 这一屏输入框(不是提示语、不是密码框)里的字,和有输入焦点的那个;证据账本据此分辨输入框回显、接管时用户填的字。 */

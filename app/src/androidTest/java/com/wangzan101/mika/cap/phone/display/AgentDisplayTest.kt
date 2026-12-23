@@ -139,7 +139,7 @@ class AgentDisplayTest {
             })
             val mainState = DeviceSupport.mainScreenState(shell)
             val image = pollUntil(5_000) {
-                val png = runBlocking { screen.screenshotPng() } ?: return@pollUntil null
+                val png = runBlocking { screen.screenshotPng(force = true) } ?: return@pollUntil null
                 val bitmap = BitmapFactory.decodeByteArray(png, 0, png.size)
                 if (bitmap.width == 720 && bitmap.height == 1600 && uprightCorners(bitmap)) bitmap
                 else {
@@ -174,7 +174,7 @@ class AgentDisplayTest {
         val opened = runBlocking { screen.openApp(SETTINGS, cold = true) }
         assertTrue("openApp: $opened", opened is ActionResult.Ok)
         // 不等另一帧:生产入口返回后,第一次截图就不能还是启动前的色块页。
-        val png = runBlocking { screen.screenshotPng() }
+        val png = runBlocking { screen.screenshotPng(force = true) }
         assertNotNull("the newly opened app has no servable frame", png)
         val image = BitmapFactory.decodeByteArray(png, 0, png!!.size)
         try {

@@ -2,6 +2,7 @@ package com.wangzan101.mika.cap.phone.display
 
 import android.graphics.Bitmap
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.media.ImageReader
@@ -128,6 +129,58 @@ class AgentDisplay(
         }
     }
 
+    /**
+     * Ảnh buộc phải nhìn gửi model (quy trình Astra 23/12): crop vùng cần (tọa độ
+     * khung đã dựng thẳng, kẹp trong khung; vùng rỗng/không giao khung trả null),
+     * thu cạnh dài tối đa [maxLongSide], nén JPEG [quality]. Tránh mã hoá PNG full
+     * rồi phía model lại giải mã thu nhỏ. Caller cần chính xác từng pixel (OCR,
+     * hash so khung, test) vẫn dùng [latestFramePng]/[latestFrameBitmap].
+     * Log PhongAI-Latency: byte khung thô (rộng×cao×4) trước → byte JPEG sau.
+     */
+    fun latestFrameModelJpeg(
+        crop: Rect? = null,
+        maxLongSide: Int = MODEL_MAX_LONG_SIDE,
+        quality: Int = MODEL_JPEG_QUALITY,
+    ): ByteArray? {
+        val frame = latestFrameBitmap() ?: return null
+        val started = SystemClock.uptimeMillis()
+        var cropped: Bitmap? = null
+        var scaled: Bitmap? = null
+        try {
+            val region = if (crop == null) Rect(0, 0, frame.width, frame.height) else Rect(crop).apply {
+                if (!intersect(0, 0, frame.width, frame.height) || isEmpty) return null
+            }
+            val croppedBmp = if (region.width() == frame.width && region.height() == frame.height) frame
+                else Bitmap.createBitmap(frame, region.left, region.top, region.width(), region.height())
+            cropped = croppedBmp
+            val longSide = maxOf(croppedBmp.width, croppedBmp.height)
+            val scaledBmp = if (longSide <= maxLongSide) croppedBmp else {
+                val f = maxLongSide.toFloat() / longSide
+                Bitmap.createScaledBitmap(
+                    croppedBmp,
+                    (croppedBmp.width * f).toInt().coerceAtLeast(1),
+                    (croppedBmp.height * f).toInt().coerceAtLeast(1),
+                    true,
+                )
+            }
+            scaled = scaledBmp
+            val jpeg = ByteArrayOutputStream().also {
+                scaledBmp.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(1, 100), it)
+            }.toByteArray()
+            Log.i(
+                LATENCY_TAG,
+                "model-jpeg rawBytes=${frame.width.toLong() * frame.height * 4} jpegBytes=${jpeg.size} " +
+                    "crop=${region.width()}x${region.height()} out=${scaledBmp.width}x${scaledBmp.height} " +
+                    "q=$quality ${SystemClock.uptimeMillis() - started}ms",
+            )
+            return jpeg
+        } finally {
+            if (scaled != null && scaled !== cropped) scaled.recycle()
+            if (cropped != null && cropped !== frame) cropped.recycle()
+            frame.recycle()
+        }
+    }
+
     /** 最新已发布帧的单调时钟纳秒时间戳。 */
     fun lastFrameAt(): Long? = synchronized(frameLock) {
         frameTimestampNanos.takeIf { !released && it > 0 }
@@ -164,6 +217,9 @@ class AgentDisplay(
 
     private companion object {
         const val TAG = "AgentDisplay"
+        const val LATENCY_TAG = "PhongAI-Latency"
+        const val MODEL_MAX_LONG_SIDE = 960
+        const val MODEL_JPEG_QUALITY = 70
         const val PREVIEW_SHORT_SIDE = 360
         const val FRAME_INTERVAL_MS = 100L
     }

@@ -48,6 +48,15 @@ class RunRecovery(
     private val records: RunRecords? = null,
     private val label: (String) -> String = { it },
     private val appLabel: (String) -> String = { it },
+    /**
+     * Phòng AI tự phục hồi (anh chốt 23/12/2026): nhiệm vụ đang chạy mà rớt phiên/trạm thì TỰ NỐI
+     * làm tiếp tới khi hoàn thành, không chỉ báo đứt. Callback nhận run gốc + tóm tắt checkpoint,
+     * xếp lại vào hàng đợi bền và trả true nếu đã xếp được. null = hành vi cũ (chỉ báo gián đoạn).
+     * Chỉ nối khi pha gốc là đang chạy thật (Queued/Preparing/Running/Finishing) — Paused/WaitingUser/
+     * Parked là anh đang giữ/chờ anh, tuyệt đối không tự cướp. Trần [MAX_RESUME_ATTEMPTS] lần nối,
+     * quá trần mới báo cảnh báo cứng cho anh.
+     */
+    private val resume: ((StoredRun, String?) -> Boolean)? = null,
 ) {
     private val done = AtomicBoolean(false)
     private val lock = Mutex()
@@ -100,6 +109,10 @@ class RunRecovery(
                 else -> outbox.deliver(channel, peer, Delivery.Notice("uncertain:$deliveryId", run.threadId,
                     tr(R.string.recover_maybe_delivered)))
             }
+        } else if (tryResume(run)) {
+            // Đã tự xếp nối lại vào hàng đợi bền: đóng run cũ, không báo đứt, không ghi lượt thất bại.
+            // Nhiệm vụ nối xong mới báo anh kết quả cuối.
+            store.save(run.copy(phase = RunPhase.Ended, roundInProgress = false))
         } else {
             val said = run.userText ?: run.goal
             val turnId = "interrupted:${run.id.value}"
@@ -135,7 +148,19 @@ class RunRecovery(
         }
     }
 
-    private companion object {
+    /** Tự nối nhiệm vụ đứt giữa chừng; false = không nối được (chưa bật, anh đang giữ, quá trần, xếp hàng lỗi) → báo như cũ. */
+    private suspend fun tryResume(run: StoredRun): Boolean {
+        val enqueue = resume ?: return false
+        if (run.resumeAttempts >= MAX_RESUME_ATTEMPTS || run.triggerWindowKey != null) return false
+        if (run.interruptedFrom !in RESUMABLE_PHASES) return false
+        val summary = interruptedSummary(run, run.userText ?: run.goal)
+        return runCatching { enqueue(run, summary) }.getOrDefault(false)
+    }
+
+    companion object {
         const val RECOVERY_SUMMARY_CHARS = 2_400
+        /** Trần tự nối một nhiệm vụ: rớt tới lần này vẫn không xong thì báo cứng, không vòng lặp vô hạn. */
+        const val MAX_RESUME_ATTEMPTS = 20
+        private val RESUMABLE_PHASES = setOf("Queued", "Preparing", "Running", "Finishing")
     }
 }
