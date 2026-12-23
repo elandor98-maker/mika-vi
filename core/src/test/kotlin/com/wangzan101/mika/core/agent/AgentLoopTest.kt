@@ -366,13 +366,16 @@ class AgentLoopTest {
         assertEquals(1, m.requests.size)
     }
 
-    @Test fun emptyTextIsNudgedOnceThenFails() = runTest {
-        val m = FakeModel(reply(Part.Text("")), reply(Part.Text("  ")))
-        val r = loop(m).run("t")
-        assertEquals(StopRules.noAnswer(), r)
+    @Test fun emptyTextIsNudgedRepeatedlyUntilAnswer() = runTest {
+        // Anh chốt 23/12/2026: trả rỗng mấy lần cũng nhắc tiếp tới khi có câu trả lời thật.
+        val m = FakeModel(reply(Part.Text("")), reply(Part.Text("  ")), finish())
+        com.wangzan101.mika.core.testing.assertAnswered(DONE, loop(m).run("t"))
+        assertEquals(3, m.requests.size)
         val nudge = m.requests[1].withoutRuntime().last()
         assertEquals(Role.User, nudge.role)
         assertTrue("empty" in (nudge.parts.single() as Part.Text).text)
+        val secondNudge = m.requests[2].withoutRuntime().last()
+        assertTrue("empty" in (secondNudge.parts.single() as Part.Text).text)
     }
 
     @Test fun toolTurnResetsEmptyNudge() = runTest {

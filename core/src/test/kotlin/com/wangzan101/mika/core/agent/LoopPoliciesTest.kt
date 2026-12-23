@@ -36,11 +36,12 @@ class LoopPoliciesTest {
         assertTrue((1..9).all { TurnPolicy.beforeStep(TurnSnapshot(it, 9)) == null })
     }
 
-    @Test fun emptyReplyIsNudgedOnceThenStops() {
-        assertEquals(Feedback["empty_reply"], TurnPolicy.afterEmpty(already = false, truncated = false)!!.text)
-        assertEquals(Feedback["truncated_reply"], TurnPolicy.afterEmpty(already = false, truncated = true)!!.text)
-        assertNull(TurnPolicy.afterEmpty(already = true, truncated = false))
-        assertEquals(FailKind.Model, StopRules.noAnswer().kind)
+    @Test fun emptyReplyIsAlwaysNudged() {
+        // Anh chốt 23/12/2026: rỗng/bị cắt mấy lần cũng nhắc tiếp, không kết thúc thất bại.
+        assertEquals(Feedback["empty_reply"], TurnPolicy.afterEmpty(already = false, truncated = false).text)
+        assertEquals(Feedback["truncated_reply"], TurnPolicy.afterEmpty(already = false, truncated = true).text)
+        assertEquals(Feedback["empty_reply"], TurnPolicy.afterEmpty(already = true, truncated = false).text)
+        assertEquals(Feedback["truncated_reply"], TurnPolicy.afterEmpty(already = true, truncated = true).text)
     }
 
     @Test fun unconfirmedNudgeListsTheItems() {

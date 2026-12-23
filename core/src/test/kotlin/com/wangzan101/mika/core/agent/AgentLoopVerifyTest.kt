@@ -131,9 +131,12 @@ class AgentLoopVerifyTest {
         assertEquals(Feedback["empty_reply"], main.lastNotice(1))
     }
 
-    @Test fun secondEmptyReplyEndsTheTask() = runTest {
-        val r = loop(FakeModel(text(""), text(""))).run("找搜索")
-        assertEquals(StopRules.noAnswer(), r)
+    @Test fun secondEmptyReplyIsNudgedAgain() = runTest {
+        // Anh chốt 23/12/2026: rỗng lần hai vẫn nhắc tiếp, không kết thúc thất bại.
+        val main = FakeModel(text(""), text(""), observe(), text(GROUNDED))
+        val r = loop(main).run("找搜索")
+        assertTrue("$r", r is TaskState.Succeeded && r.answer == GROUNDED)
+        assertEquals(Feedback["empty_reply"], main.lastNotice(2))
     }
 
     @Test fun truncatedReplyIsNotAnAnswer() = runTest {
