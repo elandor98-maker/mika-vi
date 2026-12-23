@@ -47,6 +47,7 @@ import com.wangzan101.mika.core.run.RunProvenance
 import com.wangzan101.mika.core.run.RunOrigin
 import com.wangzan101.mika.core.run.Attendance
 import com.wangzan101.mika.settings.FeatureFlags
+import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.takeover.Takeover
 import com.wangzan101.mika.takeover.TakeoverActivity
 import com.wangzan101.mika.ui.MainActivity
@@ -218,6 +219,9 @@ class TaskService : Service() {
     override fun onCreate() {
         super.onCreate()
         ensureChannels(this)
+        // Phòng AI 3.12: run chờ cooldown key không chiếm slot — chuỗi mô hình báo qua
+        // ProviderStore.onChainWaiting (sessionId của hội thoại), ở đây nhả slot + promote.
+        ProviderStore.get(this).onChainWaiting = { sessionId, waiting -> onChainWaiting(sessionId, waiting) }
         // 留着的那一页变了:通知跟着换;关掉了而没有任务时退出前台、停掉服务
         // 只跟「留着 → 换了 / 关了」:开头那个「没有」不算,免得和正在开始的任务抢着停服务
         scope.launch {
@@ -620,6 +624,25 @@ class TaskService : Service() {
         ready.forEach(::startFollowUp)
     }
 
+    /**
+     * Chuỗi mô hình của một hội thoại bắt đầu/kết thúc chờ cooldown (Phòng AI 3.12): vào chờ thì
+     * run nhả slot và các run xếp hàng được promote chạy ngay — tin mới không chặn sau run đang
+     * ngủ chờ key. Ra chờ chỉ gỡ cờ, run cũ chạy tiếp như thường.
+     */
+    private fun onChainWaiting(sessionId: String, waiting: Boolean) {
+        val run = center.running().firstOrNull { ModelSession.of(it.conversationId).id == sessionId } ?: return
+        val promoted = center.setWaitingCooldown(run, waiting)
+        if (promoted.isEmpty()) return
+        publishRuns()
+        promoted.forEach { it.dequeue() }
+        val store = ConversationStore.shared(this)
+        promoted.forEach {
+            launch(it, store)
+            refreshNotifications(it)
+        }
+        center.queued().forEachIndexed { i, q -> q.queue(i + 1) }
+    }
+
     /** 排队中的任务被取消(已移出队伍):没开跑,直接记为已取消;排在它后面的下一件接着取。 */
     private fun cancelQueued(run: TaskRun) {
         run.handoffUnconsumed(cancelled = true)
@@ -740,17 +763,14 @@ class TaskService : Service() {
             .setContentIntent(openApp())
         val active = center.running().size
         if (active >= 2) b.setSubText(trPlural(R.plurals.task_active, active))
+        // Phòng AI 3.12: notification không còn action Stop/Dừng (kể cả takeover ở dưới);
+        // ACTION_CANCEL vẫn giữ cho đường hủy nội bộ (capsule/web/MCP/quit), chỉ bỏ nút bấm tay.
         when (state) {
             is TaskState.WaitingTakeover ->
                 if (awaitingUser(run, state) && takeoverFirst(run)) takeoverActions(run).forEach(b::addAction)
-                else b.addAction(action(run, tr(R.string.chat_stop), ACTION_CANCEL, 2))
-            is TaskState.WaitingInput -> {
-                b.addAction(replyAction(run, state.options))
-                b.addAction(action(run, tr(R.string.chat_stop), ACTION_CANCEL, 2))
-            }
+            is TaskState.WaitingInput -> b.addAction(replyAction(run, state.options))
             else -> {
                 if (state is TaskState.Held && state.reason.resumable) b.addAction(action(run, tr(R.string.chat_continue), ACTION_RESUME, 1))
-                b.addAction(action(run, tr(R.string.chat_stop), ACTION_CANCEL, 2))
             }
         }
         return b.build()
@@ -835,18 +855,14 @@ class TaskService : Service() {
         return getString(R.string.takeover_title_reason, getString(label))
     }
 
-    private fun takeoverActions(run: TaskRun): List<Notification.Action> {
-        val cancel = action(run, getString(R.string.action_cancel_task), ACTION_CANCEL, 2)
-        return if (run.takeoverStage.value == Takeover.Stage.HandedOver) listOf(
+    private fun takeoverActions(run: TaskRun): List<Notification.Action> =
+        if (run.takeoverStage.value == Takeover.Stage.HandedOver) listOf(
             takeoverAction(run, getString(R.string.action_hand_back), ACTION_HAND_BACK, 4),
             takeoverAction(run, getString(R.string.action_finished_myself), ACTION_FINISHED_MYSELF, 5),
-            cancel,
         ) else listOf(
             takeoverAction(run, getString(R.string.action_take_over), ACTION_TAKE_OVER, 3),
             takeoverAction(run, getString(R.string.action_skip), ACTION_SKIP, 7),
-            cancel,
         )
-    }
 
     /** 经由不显示界面的 Activity:从通知启动 Activity 才会收起通知栏。 */
     private fun takeoverAction(run: TaskRun, title: String, action: String, code: Int): Notification.Action {

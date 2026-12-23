@@ -174,6 +174,39 @@ class TaskRegistryTest {
         }
     }
 
+    // Phòng AI 3.12: run chờ cooldown không chiếm slot — run xếp hàng được promote ngay,
+    // và tin mới ở hội thoại khác cũng vào thẳng thay vì xếp sau run đang ngủ chờ key.
+    @Test fun waitingCooldownRunFreesSlotAndPromotesQueued() {
+        limit = ParallelLimit(1, null)
+        val a = (registry.tryStart("a", "一") as StartResult.Started).run
+        val b = (registry.tryStart("b", "二") as StartResult.Queued).run
+        // a vào chờ cooldown: b được promote dù a chưa kết thúc
+        assertEquals(listOf(b), registry.setWaitingCooldown(a, true))
+        assertTrue(registry.isWaitingCooldown(a))
+        assertEquals(listOf("a", "b"), registry.running().map { it.conversationId })
+        assertEquals(emptyList<Run>(), registry.queued())
+        // b cũng vào chờ: slot lại trống, tin mới c chạy ngay không xếp hàng
+        assertEquals(emptyList<Run>(), registry.setWaitingCooldown(b, true))
+        assertTrue(registry.tryStart("c", "三") is StartResult.Started)
+        // a ra chờ: chỉ gỡ cờ, không ai bị đẩy lại hàng đợi
+        assertEquals(emptyList<Run>(), registry.setWaitingCooldown(a, false))
+        assertFalse(registry.isWaitingCooldown(a))
+        assertEquals(3, registry.running().size)
+        // Run chờ cooldown kết thúc: cờ được dọn, không rò sang run sau
+        registry.onEnded(b)
+        assertFalse(registry.isWaitingCooldown(b))
+    }
+
+    @Test fun waitingCooldownDoesNotPromoteSameConversation() {
+        limit = ParallelLimit(1, null)
+        val a = (registry.tryStart("a", "一") as StartResult.Started).run
+        val next = (registry.tryStart("a", "二", queueInConversation = true) as StartResult.Queued).run
+        // Cùng hội thoại vẫn phải chờ run trước kết thúc thật, cooldown không phá thứ tự hội thoại
+        assertEquals(emptyList<Run>(), registry.setWaitingCooldown(a, true))
+        assertEquals(listOf(next), registry.queued())
+        assertEquals(listOf(next), registry.onEnded(a))
+    }
+
     // 留下的话只等自己的对话空出来,不等别的对话的任务
     @Test fun deferredMessageStartsWhenItsConversationIsFree() {
         val a = (registry.tryStart("a", "一") as StartResult.Started).run

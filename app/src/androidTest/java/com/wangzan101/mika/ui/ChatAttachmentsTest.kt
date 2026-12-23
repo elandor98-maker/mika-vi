@@ -50,7 +50,7 @@ class ChatAttachmentsTest {
                 var t by remember { mutableStateOf(text) }
                 Box(Modifier.fillMaxSize()) {
                     Composer(
-                        Modifier, t, { t = it }, ComposerMode.Idle, hasHistory = false, onSend = onSend, onStop = {},
+                        Modifier, t, { t = it }, ComposerMode.Idle, hasHistory = false, onSend = onSend,
                         attachPanel = { Box(Modifier.fillMaxSize().testTag("panel-body")) },
                         attachments = attachments,
                     )

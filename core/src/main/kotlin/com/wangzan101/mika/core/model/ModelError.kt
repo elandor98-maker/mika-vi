@@ -21,6 +21,12 @@ sealed class ModelError(message: String, cause: Throwable? = null) : Exception(m
      * (các key chết vì xác thực không tính). Chỉ còn cách chờ qua mốc reset lượt ngày (~15:00) hoặc thêm key khác.
      */
     class AllDailyQuotaExhausted : ModelError("Tất cả các key đều đã hết lượt hôm nay")
+    /**
+     * Chuỗi dự phòng đã trượt trọn mấy vòng liên tiếp vì lỗi tạm thời/cấu hình: tín hiệu nội bộ
+     * để lớp bọc ngoài DỰNG LẠI chuỗi từ cấu hình/key mới nhất (key vừa dán/sửa trong lúc chờ
+     * được nhặt ngay) rồi thử tiếp vô hạn — không phải lỗi dừng tác vụ, không hiện cho người dùng.
+     */
+    class ChainStale : ModelError("Chuỗi nhà cung cấp cần dựng lại từ cấu hình mới nhất")
     class ContextTooLong : ModelError("Nội dung hội thoại vượt quá độ dài ngữ cảnh của mô hình")
     /**
      * 服务商那里没有这个模型(或地址不对,请求的接口不存在);[model] 是请求的模型名,不知道时为空。

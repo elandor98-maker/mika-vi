@@ -126,16 +126,20 @@ data class KeyRowUi(val index: Int, val tail: String, val chip: KeyChipUi)
  * dùng khi đánh dấu mắt xích lúc chạy, [ProviderStore] dùng khi ghi kết quả kiểm tra key trước
  * (v3.5) — hai nơi phải ra cùng một con số, nếu không chip trong Cài đặt sẽ nói khác với hành vi thật.
  * Giới hạn theo phút: theo Retry-After của nhà cung cấp, không có thì 60 giây. Hết lượt ngày / key chết /
- * model không còn: 10 phút. Lỗi hạ tầng (máy chủ, mạng, đứt truyền, key ì bị cắt): 30 giây.
+ * model không còn: 120 giây. Lỗi hạ tầng (máy chủ, mạng, đứt truyền, key ì bị cắt): 30 giây.
+ * Trần cứng MỌI loại lỗi là [MAX_KEY_COOLDOWN_MS] = 120 giây (Phòng AI 3.12): không key nào bị
+ * bỏ qua lâu hơn thế trong một vòng, kể cả khi trạm trả Retry-After dài hơn.
  */
+const val MAX_KEY_COOLDOWN_MS = 120_000L
+
 fun keyCooldownMs(e: ModelError): Long = when (e) {
     // Retry-After của trạm trung gian có khi 44 phút: tin tuyệt đối là app im lặng cả giờ
     // dù key mở lại sớm hơn (anh bắt 23/12/2026). Kẹp trần 120 giây khớp RetryPolicy ở
     // :core — thử sớm mà vẫn bị giới hạn thì cooldown vòng tiếp, không mất gì.
-    is ModelError.RateLimited -> (e.retryAfterMs ?: 60_000L).coerceIn(1_000L, 120_000L)
+    is ModelError.RateLimited -> (e.retryAfterMs ?: 60_000L).coerceIn(1_000L, MAX_KEY_COOLDOWN_MS)
     is ModelError.QuotaExceeded, is ModelError.DailyBudgetExceeded, is ModelError.ChatGptLimitReached,
     is ModelError.Auth, is ModelError.SignInExpired, is ModelError.ModelNotFound, is ModelError.ModelNotAvailable,
-    is ModelError.ToolsUnsupported, is ModelError.ReasoningEffortRejected -> 600_000L
+    is ModelError.ToolsUnsupported, is ModelError.ReasoningEffortRejected -> MAX_KEY_COOLDOWN_MS
     // Ngữ cảnh quá dài: tầng gọi nén xong gửi lại ngay, không bắt mắt xích chờ cooldown.
     is ModelError.ContextTooLong -> 0L
     else -> 30_000L
@@ -168,8 +172,13 @@ enum class FailureClass { Temporary, AuthDead, DailyUsed, OtherPermanent }
 fun failureClassOf(e: ModelError): FailureClass = when (e) {
     is ModelError.Auth, is ModelError.SignInExpired -> FailureClass.AuthDead
     is ModelError.QuotaExceeded, is ModelError.DailyBudgetExceeded, is ModelError.ChatGptLimitReached -> FailureClass.DailyUsed
-    // Còn lại (giới hạn theo phút, máy chủ, mạng, đứt truyền, thượng nguồn, model không còn/
-    // không có quyền, ngữ cảnh quá dài, phản hồi hỏng, proxy...) đều là TẠM THỜI theo nghĩa
+    // Phòng AI 3.12: model không tồn tại / mức suy luận bị từ chối là lỗi CẤU HÌNH vĩnh viễn
+    // của mắt xích đó — chờ cooldown hay dựng lại chuỗi y hệt không bao giờ hết. Mắt xích khác
+    // còn cứu được thì vẫn xoay sang; mọi mắt xích còn lại đều vậy thì chuỗi ném lỗi rõ ràng
+    // thay vì vòng chờ vô hạn (xem FailoverChatModel.Aggregate.Permanent).
+    is ModelError.ModelNotFound, is ModelError.ReasoningEffortRejected -> FailureClass.OtherPermanent
+    // Còn lại (giới hạn theo phút, máy chủ, mạng, đứt truyền, thượng nguồn, model không có
+    // quyền, ngữ cảnh quá dài, phản hồi hỏng, proxy...) đều là TẠM THỜI theo nghĩa
     // vận hành của Phòng AI (anh chốt 23/12/2026): chờ cooldown, xoay key/nhà khác, dựng lại
     // chuỗi từ cấu hình mới nhất rồi thử tiếp vô hạn — tuyệt đối không ném lỗi dừng tác vụ
     // chờ người dùng bấm Tiếp tục/Bắt đầu lại.

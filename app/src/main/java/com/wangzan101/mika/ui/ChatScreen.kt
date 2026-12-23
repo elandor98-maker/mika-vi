@@ -499,7 +499,6 @@ fun ChatScreen(
             hasHistory = ui.exchanges.isNotEmpty(),
             onSend = { vm.send(input, check) },
             onTeach = if (ui.composer == ComposerMode.Idle) ({ onOpenTeach(input.trim()) }) else null,
-            onStop = vm::cancel,
             followUpMode = ui.followUpMode,
             queued = ui.queued,
             onFollowUpMode = vm::setFollowUpMode,
@@ -1403,7 +1402,8 @@ private fun openShared(context: Context, f: SharedFile) = FileViewer.open(contex
 private enum class Panel { Closed, Open, Yielding }
 
 /**
- * 玻璃胶囊输入栏:左边「＋」,右边发送(没内容时灰);任务在跑时多一个停止,输入框的灰字提示插话会交给当前任务。
+ * 玻璃胶囊输入栏:左边「＋」,右边发送(没内容时灰);任务在跑时没有停止键(Phòng AI 3.12:
+ * tác vụ không dừng bằng tay ở composer — hủy nội bộ qua ACTION_CANCEL vẫn còn),输入框的灰字提示插话会交给当前任务。
  * 「＋」点开的附件面板([attachPanel])在输入栏下面、占键盘那块位置,和键盘互换:开面板收键盘,
  * 再点「＋」(这时是 ×)或点输入框就收起面板、换成键盘;返回先收面板。待发的附件在输入栏上方一排([PendingTray])。
  */
@@ -1415,7 +1415,6 @@ internal fun Composer(
     mode: ComposerMode,
     hasHistory: Boolean,
     onSend: () -> Unit,
-    onStop: () -> Unit,
     /** 任务进行中补充消息交给谁;只影响下次发送。 */
     followUpMode: FollowUpMode = FollowUpMode.Steer,
     /** 这个对话明确排队、还没开始的下一件。 */
@@ -1607,17 +1606,9 @@ internal fun Composer(
                         Icon(MikaIcons.Mic, hint, Modifier.size(MikaSize.Icon), tint = c.ink)
                     }
                 }
-                // 任务在跑时停止一直在;写了字再多一个发送,发出去的话交给当前任务
-                if (busy) {
-                    Box(
-                        Modifier.size(MikaSize.IconButton).background(c.ink, CircleShape).clip(CircleShape)
-                            .clickable(onClickLabel = stringResource(R.string.chat_stop), onClick = onStop),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(MikaIcons.Stop, stringResource(R.string.chat_stop), Modifier.size(26.dp), tint = c.bg)
-                    }
-                }
-                if (!busy || canSend) {
+                // Phòng AI 3.12: không nút Stop ở composer kể cả khi đang chạy — chỉ còn nút Gửi
+                // (chưa có chữ thì xám), chữ gửi đi lúc đang chạy là tin chen vào tác vụ hiện tại.
+                run {
                     Box(
                         Modifier.size(MikaSize.IconButton)
                             .background(if (canSend) c.accent else c.greySoft, CircleShape)

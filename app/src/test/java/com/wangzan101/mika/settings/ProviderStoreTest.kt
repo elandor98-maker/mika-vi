@@ -1637,7 +1637,7 @@ class ProviderStoreTest {
             override val capabilities: Capabilities = caps
             override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
                 attempts += 1
-                delay(120_000) // ì hơn đồng hồ 60 giây (thời gian ảo của runTest)
+                delay(240_000) // ì hơn ngưỡng byte đầu tiên 180 giây (thời gian ảo của runTest)
                 return ModelReply(emptyList(), StopReason.EndTurn, Usage(9, 9))
             }
         }
@@ -1702,7 +1702,7 @@ class ProviderStoreTest {
                 system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit,
             ): ModelReply {
                 attempts += 1
-                delay(120_000) // chưa ra chữ nào đã ì
+                delay(240_000) // chưa ra chữ nào đã ì quá ngưỡng byte đầu tiên 180 giây
                 return ModelReply(emptyList(), StopReason.EndTurn, Usage(9, 9))
             }
         }
@@ -1885,6 +1885,151 @@ class ProviderStoreTest {
         assertEquals(listOf("k1", "k2"), attempts)
         // Đúng 2 mắt xích (2 key) và cả hai đều max: không mắt xích mức thấp nào được dựng.
         assertEquals(listOf("max", "max"), efforts)
+    }
+
+    // ---------- Phòng AI 3.12: idle hai ngưỡng, cooldown đĩa, lỗi vĩnh viễn, trần 120 giây ----------
+
+    @Test fun firstByteWaitUpTo180SecondsIsNotCut() = runTest {
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
+        // Suy luận mức tối đa: 90 giây chưa có hồi âm vẫn là bình thường, không cắt ở 60 giây như cũ.
+        val slowThinker = object : ChatModel {
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+                delay(90_000)
+                return ModelReply(emptyList(), StopReason.EndTurn, Usage(7, 7))
+            }
+        }
+        val model = FailoverChatModel(listOf(slowThinker), nowMs = { testScheduler.currentTime })
+        assertEquals(Usage(7, 7), model.complete("s", emptyList(), emptyList()).usage)
+    }
+
+    @Test fun streamStallAfterFirstTextIsCutAt60Seconds() = runTest {
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
+        val attempts = mutableListOf<Int>()
+        val stallsMidStream = object : StreamingChatModel {
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply =
+                ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
+            override suspend fun completeStreaming(
+                system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit,
+            ): ModelReply {
+                attempts += 1
+                delay(90_000) // chữ đầu tiên ở 90 giây: trong ngưỡng byte đầu 180 giây
+                onText("đoạn đầu")
+                delay(120_000) // rồi im lặng: quá ngưỡng stream-idle 60 giây thì cắt
+                return ModelReply(emptyList(), StopReason.EndTurn, Usage(9, 9))
+            }
+        }
+        val fast = object : ChatModel {
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+                attempts += 2
+                return ModelReply(listOf(Part.Text("xong")), StopReason.EndTurn, Usage(3, 2))
+            }
+        }
+        val shown = mutableListOf<String>()
+        val model = FailoverChatModel(listOf(stallsMidStream, fast), nowMs = { testScheduler.currentTime })
+        val reply = model.completeStreaming("s", emptyList(), emptyList()) { shown += it }
+        assertEquals(Usage(3, 2), reply.usage)
+        assertEquals(listOf(1, 2), attempts)
+        // Nháp dở bị xoá trước khi mắt xích kế trả lời, không in trùng.
+        assertEquals(listOf("đoạn đầu", "", "xong"), shown)
+    }
+
+    @Test fun rebuiltChainRespectsDiskCooldownCappedAt120Seconds() = runTest {
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
+        var clock = 1_000_000L
+        var calls = 0
+        val waits = mutableListOf<Long>()
+        val only = object : ChatModel {
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+                calls++
+                return ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
+            }
+        }
+        // Cooldown đĩa còn 10 phút: chuỗi dựng lại phải chờ, nhưng phần chờ kẹp trần 120 giây,
+        // và tuyệt đối không gõ key ngay lúc mới dựng.
+        val model = FailoverChatModel(
+            listOf(only), nowMs = { clock }, neverStop = true,
+            linkGates = listOf(LinkGate.Cooling),
+            linkCooldownUntilMs = listOf(clock + 600_000L),
+            onWait = { waits += it },
+            delayer = { clock += it },
+        )
+        model.complete("s", emptyList(), emptyList())
+        assertEquals(1, calls)
+        assertEquals(listOf(120_000L), waits)
+        assertEquals(1_120_000L, clock)
+    }
+
+    @Test fun permanentConfigErrorsDoNotLoopForever() = runTest {
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
+        for (error in listOf<ModelError>(ModelError.ModelNotFound("m-x"), ModelError.ReasoningEffortRejected("invalid"))) {
+            var clock = 0L
+            var calls = 0
+            val only = object : ChatModel {
+                override val capabilities: Capabilities = caps
+                override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+                    calls++
+                    throw error
+                }
+            }
+            val model = FailoverChatModel(
+                listOf(only), nowMs = { clock }, neverStop = true,
+                delayer = { clock += it },
+            )
+            try {
+                model.complete("s", emptyList(), emptyList())
+                fail("phải ném lỗi cấu hình vĩnh viễn thay vì vòng chờ vô hạn: $error")
+            } catch (e: ModelError) {
+                assertTrue(e === error)
+            }
+            // Đúng một lần thử, không chờ cooldown, không dựng lại vòng nào.
+            assertEquals(1, calls)
+            assertEquals(0L, clock)
+        }
+    }
+
+    @Test fun permanentLinkDoesNotBlockTemporaryLinkRecovery() = runTest {
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
+        var clock = 0L
+        val attempts = mutableListOf<Int>()
+        var secondCalls = 0
+        val badModel = object : ChatModel {
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+                attempts += 1
+                throw ModelError.ModelNotFound("m-x")
+            }
+        }
+        val recovering = object : ChatModel {
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+                attempts += 2
+                secondCalls++
+                if (secondCalls == 1) throw ModelError.RateLimited(null)
+                return ModelReply(emptyList(), StopReason.EndTurn, Usage(4, 4))
+            }
+        }
+        val model = FailoverChatModel(
+            listOf(badModel, recovering), nowMs = { clock }, neverStop = true,
+            delayer = { clock += it },
+        )
+        // Mắt xích 1 lỗi vĩnh viễn nhưng mắt xích 2 chỉ bị giới hạn tạm thời: chờ rồi mắt xích 2 cứu được.
+        assertEquals(Usage(4, 4), model.complete("s", emptyList(), emptyList()).usage)
+        assertEquals(listOf(1, 2, 2), attempts)
+    }
+
+    @Test fun everyKeyCooldownIsCappedAt120Seconds() {
+        assertEquals(120_000L, MAX_KEY_COOLDOWN_MS)
+        assertEquals(120_000L, keyCooldownMs(ModelError.QuotaExceeded()))
+        assertEquals(120_000L, keyCooldownMs(ModelError.Auth()))
+        assertEquals(120_000L, keyCooldownMs(ModelError.ModelNotFound("m")))
+        assertEquals(120_000L, keyCooldownMs(ModelError.ReasoningEffortRejected("x")))
+        assertEquals(120_000L, FailoverChatModel.MAX_WAIT_MS)
+        assertEquals(180_000L, FailoverChatModel.DEFAULT_FIRST_BYTE_TIMEOUT_MS)
+        assertEquals(60_000L, FailoverChatModel.DEFAULT_STREAM_IDLE_TIMEOUT_MS)
     }
 
     private class FakeModel(override val capabilities: Capabilities) : ChatModel {

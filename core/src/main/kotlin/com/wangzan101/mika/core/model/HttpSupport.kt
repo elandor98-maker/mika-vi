@@ -152,5 +152,35 @@ internal object HttpSupport {
         }
     }
 
-    fun retryAfterMs(header: String?): Long? = header?.trim()?.toDoubleOrNull()?.let { (it * 1000).toLong() }
+    /**
+     * Retry-After theo RFC 9110 có hai dạng: số giây, hoặc HTTP-date (mốc tuyệt đối).
+     * Dạng ngày phải đổi thành thời gian chờ còn lại tính từ [nowMs] — trước đây chỉ parse
+     * số nên trạm trả HTTP-date bị coi như không có Retry-After. Ngày đã qua = chờ 0.
+     * Trần chờ do tầng gọi kẹp (RetryPolicy/keyCooldownMs đều cap 120 giây).
+     */
+    fun retryAfterMs(header: String?, nowMs: Long = System.currentTimeMillis()): Long? {
+        val value = header?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        value.toDoubleOrNull()?.let { return (it * 1000).toLong().coerceAtLeast(0L) }
+        val targetMs = parseHttpDateMs(value) ?: return null
+        return (targetMs - nowMs).coerceAtLeast(0L)
+    }
+
+    /** Ba định dạng HTTP-date RFC 9110 bắt buộc nhận: IMF-fixdate, RFC 850, asctime. */
+    private fun parseHttpDateMs(value: String): Long? {
+        // IMF-fixdate: "Wed, 21 Oct 2015 07:28:00 GMT" (RFC 1123)
+        runCatching {
+            return java.time.ZonedDateTime.parse(value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+                .toInstant().toEpochMilli()
+        }
+        // RFC 850: "Wednesday, 21-Oct-15 07:28:00 GMT"; asctime: "Wed Oct 21 07:28:00 2015"
+        for (pattern in listOf("EEEE, dd-MMM-yy HH:mm:ss zzz", "EEE MMM dd HH:mm:ss yyyy", "EEE MMM  d HH:mm:ss yyyy")) {
+            runCatching {
+                val format = java.text.SimpleDateFormat(pattern, java.util.Locale.US)
+                format.timeZone = java.util.TimeZone.getTimeZone("GMT")
+                format.isLenient = false
+                return format.parse(value)?.time
+            }
+        }
+        return null
+    }
 }

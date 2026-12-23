@@ -41,18 +41,21 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         prefs.edit().putInt(PARALLEL_MAX, max).commit()
     }
 
-    /** 每个任务最多走多少步;null 表示不限制。默认不限制,下次任务起生效。 */
-    fun taskStepLimit(): Int? = prefs.getInt(TASK_STEP_LIMIT, 0).takeIf { it in 1..MAX_TASK_STEP_LIMIT }
+    /**
+     * Phòng AI (anh chốt 23/12/2026): nhiệm vụ anh giao chạy tới hoàn thành — KHÔNG trần bước,
+     * KHÔNG trần Token giết nhiệm vụ giữa chừng, kể cả giá trị đã lưu từ bản cũ. Hai hàm đọc
+     * luôn trả null (không giới hạn); hàm ghi chỉ xoá giá trị cũ để không còn đường nào bật lại.
+     */
+    fun taskStepLimit(): Int? = null
 
     fun setTaskStepLimit(limit: Int?) {
-        prefs.edit().putInt(TASK_STEP_LIMIT, (limit ?: 0).coerceIn(0, MAX_TASK_STEP_LIMIT)).commit()
+        prefs.edit().remove(TASK_STEP_LIMIT).commit()
     }
 
-    /** 每个任务允许已报告的输入加输出 Token 总量;null 表示不限制,下次任务起生效。 */
-    fun taskTokenBudget(): Long? = prefs.getLong(TASK_TOKEN_BUDGET, 0L).takeIf(TokenBudgetLimits::valid)
+    fun taskTokenBudget(): Long? = null
 
     fun setTaskTokenBudget(limit: Long?) {
-        prefs.edit().putLong(TASK_TOKEN_BUDGET, limit?.takeIf(TokenBudgetLimits::valid) ?: 0L).commit()
+        prefs.edit().remove(TASK_TOKEN_BUDGET).commit()
     }
 
     /** 干活时屏幕保持常亮;默认开,用户可以关。 */

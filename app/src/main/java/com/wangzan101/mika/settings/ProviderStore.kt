@@ -380,6 +380,13 @@ class ProviderStore(
      */
     val chainWaitNote: StateFlow<String?> = _chainWaitNote.asStateFlow()
 
+    /**
+     * Phòng AI 3.12: chuỗi mô hình chính của một phiên (sessionId = [ModelSession.id] của hội
+     * thoại) bắt đầu/kết thúc chờ cooldown. TaskService gắn vào đây để run đang chờ không chiếm
+     * slot hàng đợi (waitingCooldown + promote), tin mới không bị chặn sau một run đang ngủ chờ key.
+     */
+    @Volatile var onChainWaiting: ((sessionId: String, waiting: Boolean) -> Unit)? = null
+
     private val _checkingKeys = MutableStateFlow(false)
     /** Đang kiểm tra trước toàn bộ key hay không (v3.5): nút «Kiểm tra tất cả key» trong Cài đặt đọc ở đây. */
     val checkingKeys: StateFlow<Boolean> = _checkingKeys.asStateFlow()
@@ -940,7 +947,10 @@ class ProviderStore(
         if (role == ModelRole.Main && primary.kind != ProviderConfig.Kind.Local) {
             return NeverStopChatModel(
                 build = { buildChainModel(role, session) },
-                onWait = { _chainWaitNote.value = AgentLoop.RETRY_WAIT_NOTE },
+                onWait = {
+                    _chainWaitNote.value = AgentLoop.RETRY_WAIT_NOTE
+                    onChainWaiting?.invoke(session.id, true)
+                },
                 delayer = neverStopDelayer,
             )
         }
@@ -979,18 +989,30 @@ class ProviderStore(
             built.map { it.first },
             linkIds = built.map { it.second },
             linkGates = built.map { gateFor(it.third, it.second) },
+            // Chuỗi dựng lại tôn trọng cooldown đã lưu đĩa của từng key (3.12), không gõ lại ngay.
+            linkCooldownUntilMs = built.map { cooldownUntilFor(it.third, it.second) },
             neverStop = role == ModelRole.Main,
             onAttempt = { link ->
-                if (role == ModelRole.Main) _chainWaitNote.value = null
+                if (role == ModelRole.Main) {
+                    _chainWaitNote.value = null
+                    onChainWaiting?.invoke(session.id, false)
+                }
                 noteKeyAttempt(link, role)
             },
             onServed = { link ->
-                if (role == ModelRole.Main) _chainWaitNote.value = null
+                if (role == ModelRole.Main) {
+                    _chainWaitNote.value = null
+                    onChainWaiting?.invoke(session.id, false)
+                }
                 noteKeyServed(link)
             },
             onFailed = ::noteKeyFailed,
             onSwitch = if (role == ModelRole.Main) ::noteKeySwitch else { _, _, _ -> },
-            onWait = if (role == ModelRole.Main) { _ -> _chainWaitNote.value = AgentLoop.RETRY_WAIT_NOTE } else { _ -> },
+            onWait = if (role == ModelRole.Main) { waitMs ->
+                // Câu chờ chỉ hiện khi chờ đủ lâu; nhả slot hàng đợi thì ngay mọi lần chờ.
+                if (waitMs >= FailoverChatModel.WAIT_NOTE_MIN_MS) _chainWaitNote.value = AgentLoop.RETRY_WAIT_NOTE
+                onChainWaiting?.invoke(session.id, true)
+            } else { _ -> },
         )
     }
 
@@ -1004,6 +1026,12 @@ class ProviderStore(
         if (cfg.kind == ProviderConfig.Kind.ChatGpt || cfg.kind == ProviderConfig.Kind.Xai) return LinkGate.Ready
         val status = _keyStatuses.value[link.providerId]?.getOrNull(link.keyIndex - 1) ?: return LinkGate.Ready
         return linkGateOf(status, System.currentTimeMillis())
+    }
+
+    /** Hạn cooldown đã lưu đĩa của một mắt xích (epoch ms; 0 = không chờ) để chuỗi dựng lại tôn trọng (3.12). */
+    private fun cooldownUntilFor(cfg: ProviderConfig, link: ServingLink): Long {
+        if (cfg.kind == ProviderConfig.Kind.ChatGpt || cfg.kind == ProviderConfig.Kind.Xai) return 0L
+        return _keyStatuses.value[link.providerId]?.getOrNull(link.keyIndex - 1)?.cooldownUntilMs ?: 0L
     }
 
     /** Các mắt xích của một cấu hình trong chuỗi dự phòng: mỗi key một mắt xích (theo thứ tự đã lưu), kèm danh tính mắt xích. */

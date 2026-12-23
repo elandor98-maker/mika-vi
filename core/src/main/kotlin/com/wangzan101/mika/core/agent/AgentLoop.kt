@@ -597,12 +597,9 @@ class AgentLoop(
             }
         }
 
-        // Ngân sách tra cứu (v3.5-B): việc LiveInfo nhận một dòng nhắc ngân sách ngay từ đầu;
-        // hết ngân sách thì break ra phần tổng kết cuối vòng (finalTurn) để trả lời bằng dữ kiện đã có,
-        // thay vì đào tiếp — cơ chế y hệt khi bước chạy hết tự nhiên, không đụng vào bộ máy bước còn lại.
-        if (taskKind == TaskKind.LiveInfo) history += ctx.notice("lookup_budget", QuickChat.LOOKUP_BUDGET_NOTE)
+        // Không trần bước tra cứu (anh chốt 23/12/2026): việc tra cứu dài (đối chiếu nhiều nguồn)
+        // chạy tới khi đủ dữ kiện mới kết luận, không bị cắt giữa chừng ở bước thứ mấy.
         for (step in 1..maxSteps) {
-            if (QuickChat.lookupBudgetExceeded(taskKind, step, toolsEscalated)) break
             appendSteers(history, inbox)
             if (maxSteps != Int.MAX_VALUE) TurnPolicy.beforeStep(TurnSnapshot(step, maxSteps))?.let { history += ctx.notice(it.source, it.text) }
             appendRuntimeState(history, place, labels, step)
@@ -665,7 +662,7 @@ class AgentLoop(
                 if (keepFinished(history, inbox)) continue
                 // 空回复、被输出上限截断的半截话不是回答:提醒一次,再这样就结束
                 if (text.isEmpty() || reply.stopReason == StopReason.MaxTokens) {
-                    val n = TurnPolicy.afterEmpty(emptyNudged, truncated = text.isNotEmpty()) ?: return StopRules.noAnswer()
+                    val n = TurnPolicy.afterEmpty(emptyNudged, truncated = text.isNotEmpty())
                     emptyNudged = true
                     history += ctx.notice(n.source, n.text)
                     continue
@@ -675,7 +672,8 @@ class AgentLoop(
                 // 紧接着又漏就结束,不把原样的标记交给用户
                 val leaked = LeakedToolCall.find(text, everything.map { it.name })
                 if (leaked != null) {
-                    if (leakNudged) return StopRules.toolCallAsText()
+                    // Lộ tool-call dạng chữ mấy lần cũng nhắc gọi lại qua giao diện công cụ,
+                    // không kết thúc tác vụ (anh chốt 23/12/2026).
                     leakNudged = true
                     emit(RunEvent.State(now(), "tool_call_as_text", RunEvent.clip(leaked)))
                     TurnPolicy.leakedToolCall(leaked).let { history += ctx.notice(it.source, it.text) }

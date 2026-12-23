@@ -41,8 +41,10 @@ internal object TurnPolicy {
      * 回复里没有调用也没有字([truncated]:字被输出上限截断了,不是完整的回答)。[already] 为 true 表示这样的回复刚提醒过一次:
      * 这次不再提醒,返回 null,任务就此结束。
      */
-    fun afterEmpty(already: Boolean, truncated: Boolean): Notice? =
-        if (already) null else Notice(Feedback["nudge_source"], Feedback[if (truncated) "truncated_reply" else "empty_reply"])
+    // Luôn nhắc lại (anh chốt 23/12/2026): model trả rỗng/bị cắt mấy lần cũng không kết thúc
+    // tác vụ ở trạng thái thất bại chờ bấm tay — nhắc tiếp tới khi có câu trả lời thật.
+    fun afterEmpty(already: Boolean, truncated: Boolean): Notice =
+        Notice(Feedback["nudge_source"], Feedback[if (truncated) "truncated_reply" else "empty_reply"])
 
     /**
      * 回答核对没对上,退回一次时的提醒:[gaps] 是读到的材料里找不到的那几处,[objections] 是核查模型判没做成的理由,分开说。

@@ -214,7 +214,9 @@ internal class ModelCaller(
                 }
             } catch (e: ModelError.ContextTooLong) {
                 onText?.invoke("")
-                val (after, again) = CompactionPolicy.overflow(compaction, overflowRetried) {
+                // Nén tiếp chừng nào còn nén nhỏ được nữa (nhiệm vụ dài không chết vì ngữ cảnh):
+                // mỗi vòng nén phải thật sự làm nhỏ đi, không nhỏ được nữa mới ném lỗi lên.
+                val (after, again) = CompactionPolicy.overflow(compaction, retried = false) {
                     compressor.overflow(history, contextTokens, overhead)
                 }
                 compaction = after

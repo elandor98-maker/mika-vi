@@ -2,6 +2,7 @@ package com.wangzan101.mika.core.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,6 +56,23 @@ class ModelHttpTest {
         // Không nhắc upstream thì ánh xạ cũ giữ nguyên.
         assertTrue(ModelHttp.openAiError(401, null, "{}", "m") is ModelError.Auth)
         assertTrue(ModelHttp.openAiError(400, null, """{"error":{"message":"invalid request"}}""", "m") is ModelError.BadResponse)
+    }
+
+    /** Phòng AI 3.12: Retry-After dạng HTTP-date (RFC 9110) phải đổi thành thời gian chờ còn lại, cả ba định dạng. */
+    @Test fun retryAfterHttpDateForms() {
+        // Mốc cố định: Wed, 21 Oct 2015 07:28:00 GMT = 1445412480000 epoch ms.
+        val target = 1_445_412_480_000L
+        val now = target - 90_000L
+        assertEquals(90_000L, HttpSupport.retryAfterMs("Wed, 21 Oct 2015 07:28:00 GMT", now))
+        assertEquals(90_000L, HttpSupport.retryAfterMs("Wednesday, 21-Oct-15 07:28:00 GMT", now))
+        assertEquals(90_000L, HttpSupport.retryAfterMs("Wed Oct 21 07:28:00 2015", now))
+        // Ngày đã qua: chờ 0, không âm. Dạng số giây giữ nguyên. Rác/không có: null.
+        assertEquals(0L, HttpSupport.retryAfterMs("Wed, 21 Oct 2015 07:28:00 GMT", target + 60_000L))
+        assertEquals(30_000L, HttpSupport.retryAfterMs("30", now))
+        assertEquals(0L, HttpSupport.retryAfterMs("-5", now))
+        assertNull(HttpSupport.retryAfterMs("mai thử lại", now))
+        assertNull(HttpSupport.retryAfterMs(null, now))
+        assertNull(HttpSupport.retryAfterMs("", now))
     }
 
     /** Phía Gemini: 413 vốn đã là ContextTooLong từ trước, giữ nguyên. */

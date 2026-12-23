@@ -29,8 +29,9 @@ import java.util.concurrent.atomic.AtomicLong
  * - [linkGates]: cổng theo trạng thái key ĐÃ LƯU — mắt xích biết là key chết ([LinkGate.Dead]) bị bỏ qua hẳn,
  *   mắt xích đang cooldown ([LinkGate.Cooling]) chỉ thử sau khi mọi mắt xích sẵn sàng đã trượt;
  *   nhờ vậy lần thử ĐẦU TIÊN của một tác vụ rơi vào key đang sống nếu có key sống.
- * - Đồng hồ key ì ([callTimeoutMs]): một lần gọi quá lâu không có hồi âm (streaming: không có thêm chữ)
- *   thì cắt, tính là lỗi hạ tầng (cooldown ngắn) rồi chuyển mắt xích khác.
+ * - Đồng hồ key ì: chờ byte/chữ ĐẦU TIÊN tối đa [firstByteTimeoutMs] (180 giây — suy luận mức
+ *   tối đa có khi nghĩ lâu mới ra chữ đầu, cắt sớm là giết oan), sau khi đã có chữ thì im lặng
+ *   quá [streamIdleTimeoutMs] (60 giây) mới cắt, tính là lỗi hạ tầng rồi chuyển mắt xích khác.
  * - [neverStop] (chỉ chuỗi mô hình chính): mọi mắt xích đều trượt vì lỗi TẠM THỜI (giới hạn theo phút,
  *   máy chủ, mạng, đứt truyền) thì KHÔNG ném lỗi dừng tác vụ — chờ mắt xích sớm nhất mở lại cooldown
  *   rồi vòng lại TỪ MẮT XÍCH ĐẦU. Chỉ dừng khi mọi key đều chết vì xác thực ([ModelError.AllKeysDead])
@@ -55,12 +56,23 @@ class FailoverChatModel(
     private val onSwitch: (ServingLink, ServingLink, ModelError) -> Unit = { _, _, _ -> },
     /** Cổng từng mắt xích theo trạng thái key đã lưu (v3.5, xem [LinkGate]); thiếu thì mọi mắt xích đều [LinkGate.Ready]. */
     private val linkGates: List<LinkGate> = emptyList(),
+    /**
+     * Hạn cooldown ĐÃ LƯU ĐĨA của từng mắt xích (epoch ms, 0 = không): chuỗi dựng lại phải tôn
+     * trọng hạn này — key vừa bị giới hạn ở vòng trước không bị gõ lại ngay khi chuỗi mới dựng
+     * (Phòng AI 3.12). Phần còn lại bị kẹp trần [MAX_KEY_COOLDOWN_MS] như mọi cooldown.
+     */
+    private val linkCooldownUntilMs: List<Long> = emptyList(),
     /** Chuỗi mô hình chính: lỗi tạm thời ở mọi mắt xích thì chờ cooldown rồi vòng lại, không dừng (v3.5). */
     private val neverStop: Boolean = false,
-    /** Sắp phải chờ cooldown lâu trước vòng thử tiếp theo (v3.5): báo ra ngoài để giao diện nói rõ là đang chờ, không phải treo. */
+    /**
+     * Sắp phải chờ cooldown trước vòng thử tiếp theo: báo MỌI lần chờ (kèm số ms) để tầng ngoài
+     * nhả slot hàng đợi ngay (waitingCooldown) và hiện câu chờ khi chờ đủ lâu.
+     */
     private val onWait: (Long) -> Unit = {},
-    /** Một lần gọi tối đa bao lâu không có hồi âm thì coi là key ì và cắt (v3.5). */
-    private val callTimeoutMs: Long = DEFAULT_CALL_TIMEOUT_MS,
+    /** Chờ hồi âm/chữ đầu tiên tối đa bao lâu thì coi là key ì và cắt (suy luận max: 180 giây). */
+    private val firstByteTimeoutMs: Long = DEFAULT_FIRST_BYTE_TIMEOUT_MS,
+    /** Đã có chữ rồi mà im lặng quá lâu này thì coi là đứt truyền và cắt (60 giây). */
+    private val streamIdleTimeoutMs: Long = DEFAULT_STREAM_IDLE_TIMEOUT_MS,
     /** Chỗ chờ cooldown khi vòng lại (v3.5); tách ra để test đi theo đồng hồ giả. */
     private val delayer: suspend (Long) -> Unit = { delay(it) },
 ) : StreamingChatModel {
@@ -71,7 +83,12 @@ class FailoverChatModel(
     override val capabilities: Capabilities get() = links.first().capabilities
     override val name: String get() = links.first().name
 
-    private val deadUntilMs = LongArray(links.size)
+    // Khởi tạo từ cooldown đã lưu đĩa (chuỗi dựng lại tôn trọng hạn cũ), kẹp phần còn lại
+    // trong trần 120 giây để một hạn cũ dài bất thường không treo chuỗi mới cả giờ.
+    private val deadUntilMs = LongArray(links.size) { i ->
+        val until = linkCooldownUntilMs.getOrElse(i) { 0L }
+        if (until <= 0L) 0L else minOf(until, nowMs() + MAX_KEY_COOLDOWN_MS)
+    }
 
     /** Mắt xích vừa sập vì lỗi đáng thông báo (hết lượt / key chết) và lỗi đó; chờ mắt xích khác chạy ngon thì báo [onSwitch]. */
     private var pendingSwitchFrom = -1
@@ -117,11 +134,19 @@ class FailoverChatModel(
             }
             AttemptResult.Ok(reply)
         } catch (e: IdleTimeoutException) {
-            // Đang truyền mà đứng im quá lâu = đứt truyền; chưa ra chữ nào = key ì, chuyển mắt xích khác được.
+            // Đang truyền mà đứng im quá lâu = đứt truyền; chưa ra chữ nào = key ì. Cả hai đều
+            // xoay mắt xích khác được: đã phát chữ thì xoá nháp trên màn hình trước (onText rỗng)
+            // để câu trả lời của mắt xích kế không chồng lên đoạn dở (anh chốt 23/12/2026:
+            // timeout/key lỗi không bao giờ dừng tác vụ chờ bấm tay).
+            if (emitted) onText("")
             val err = if (emitted) ModelError.StreamCut() else ModelError.Network()
-            AttemptResult.Fail(err, fatal = emitted)
+            AttemptResult.Fail(err, fatal = false)
         } catch (e: ModelError) {
-            AttemptResult.Fail(e, fatal = emitted || !e.isFailoverWorthy())
+            // Kể cả đã phát chữ: lỗi key/auth/hết lượt/thượng nguồn vẫn xoay key khác + thử lại;
+            // xoá nháp dở trước để không in trùng hai câu trả lời.
+            val worthy = e.isFailoverWorthy()
+            if (emitted && worthy) onText("")
+            AttemptResult.Fail(e, fatal = !worthy)
         }
     }
 
@@ -132,7 +157,7 @@ class FailoverChatModel(
     }
 
     /** Kết luận khi mọi mắt xích đều đã trượt trong lần gọi này (chế độ [neverStop]). */
-    private enum class Aggregate { Temporary, AllAuth, AllDaily, Other }
+    private enum class Aggregate { Temporary, AllAuth, AllDaily, Permanent }
 
     /**
      * Vòng chạy của chuỗi: từng vòng thử các mắt xích chưa chết hẳn (sẵn sàng trước, đang cooldown sau).
@@ -143,6 +168,7 @@ class FailoverChatModel(
     private suspend fun execute(attempt: suspend (Int) -> AttemptResult): ModelReply {
         val lastErrors = arrayOfNulls<ModelError>(links.size)
         var last: ModelError? = null
+        var failedPasses = 0
         while (true) {
             val order = passOrder()
             // Mọi mắt xích đều đã biết là key chết (cổng Dead từ trạng thái đã lưu): khỏi thử, dừng ngay với tín hiệu rõ ràng.
@@ -170,16 +196,36 @@ class FailoverChatModel(
                 }
             }
             if (!neverStop) throw last ?: ModelError.BadResponse("Tất cả các nhà cung cấp đều đang không dùng được")
+            // Mọi mắt xích còn sống đều báo ngữ cảnh quá dài: chờ/xoay key không cứu được,
+            // phải trả lỗi lên tầng gọi để nén ngữ cảnh rồi gửi lại (xem ModelCaller).
+            val contextOnly = links.indices.all {
+                gateOf(it) == LinkGate.Dead || lastErrors[it] is ModelError.ContextTooLong
+            } && links.indices.any { lastErrors[it] is ModelError.ContextTooLong }
+            if (contextOnly) throw ModelError.ContextTooLong()
             when (aggregate(lastErrors)) {
                 Aggregate.Temporary -> {
+                    // Trượt trọn mấy vòng liên tiếp: ném tín hiệu dựng lại chuỗi để key/cấu hình
+                    // vừa sửa trong lúc chờ được nhặt ngay, thay vì quay mãi trên chuỗi cũ.
+                    failedPasses++
+                    if (failedPasses >= MAX_FAILED_PASSES_BEFORE_REBUILD) throw ModelError.ChainStale()
+                    // Mốc mở lại sớm nhất trong các mắt xích còn cứu được: mắt xích lỗi tạm thời
+                    // vòng này, và mắt xích chưa thử vì còn cooldown đĩa (lastErrors còn trống).
                     val earliest = links.indices
-                        .filter { lastErrors[it]?.let { e -> failureClassOf(e) } == FailureClass.Temporary }
+                        .filter {
+                            gateOf(it) != LinkGate.Dead &&
+                                (lastErrors[it] == null || failureClassOf(lastErrors[it]!!) == FailureClass.Temporary)
+                        }
                         .minOf { deadUntilMs[it] }
                     awaitCooldown(earliest - nowMs())
                 }
                 Aggregate.AllAuth -> throw ModelError.AllKeysDead()
                 Aggregate.AllDaily -> throw ModelError.AllDailyQuotaExhausted()
-                Aggregate.Other -> throw last ?: ModelError.BadResponse("Tất cả các nhà cung cấp đều đang không dùng được")
+                // Mọi mắt xích còn lại đều lỗi cấu hình vĩnh viễn (model không tồn tại / mức
+                // suy luận bị từ chối): chờ hay dựng lại chuỗi y hệt không hết — ném lỗi gốc
+                // rõ ràng thay vì vòng vô hạn (Phòng AI 3.12).
+                Aggregate.Permanent -> throw lastErrors.firstOrNull {
+                    it != null && failureClassOf(it) == FailureClass.OtherPermanent
+                } ?: last ?: ModelError.BadResponse("Tất cả các nhà cung cấp đều đang không dùng được")
             }
         }
     }
@@ -192,32 +238,31 @@ class FailoverChatModel(
      */
     private fun aggregate(lastErrors: Array<ModelError?>): Aggregate {
         var temporary = false
-        var auth = false
         var daily = false
-        var realDaily = false
-        var other = false
+        var permanent = false
         for (i in links.indices) {
             val cls = when {
                 gateOf(i) == LinkGate.Dead -> FailureClass.AuthDead
                 lastErrors[i] != null -> failureClassOf(lastErrors[i]!!)
-                else -> FailureClass.OtherPermanent // chưa từng thử trong lần gọi này: không suy ra được gì, chặn tín hiệu dừng «tất cả»
+                // Chưa thử trong vòng này (đang cooldown từ trước): hết cooldown sẽ được thử,
+                // nên tính là tạm thời — chờ rồi vòng lại, không kết luận dừng.
+                else -> FailureClass.Temporary
             }
             when (cls) {
                 FailureClass.Temporary -> temporary = true
-                FailureClass.AuthDead -> auth = true
-                FailureClass.DailyUsed -> {
-                    daily = true
-                    val e = lastErrors[i]
-                    if (e is ModelError.QuotaExceeded || e is ModelError.ChatGptLimitReached) realDaily = true
-                }
-                FailureClass.OtherPermanent -> other = true
+                FailureClass.OtherPermanent -> permanent = true
+                FailureClass.DailyUsed -> daily = true
+                FailureClass.AuthDead -> Unit
             }
         }
         return when {
             temporary -> Aggregate.Temporary
-            other -> Aggregate.Other
-            daily && realDaily -> Aggregate.AllDaily
-            daily -> Aggregate.Other
+            // Kể cả hết ngân sách Token ngày NỘI BỘ (DailyBudgetExceeded): giữ nhiệm vụ chờ
+            // lượt mở lại/key mới như hết lượt ngày của nhà cung cấp, không ném dừng tác vụ.
+            // Hết lượt ngày thắng lỗi vĩnh viễn của mắt xích khác: key mới/lượt mở lại vẫn
+            // có thể cứu qua mắt xích hết lượt, còn mắt xích vĩnh viễn thì bị bỏ qua.
+            daily -> Aggregate.AllDaily
+            permanent -> Aggregate.Permanent
             else -> Aggregate.AllAuth
         }
     }
@@ -225,7 +270,9 @@ class FailoverChatModel(
     /** Chờ trước vòng thử tiếp theo: đúng hạn cooldown thật nhưng kẹp trong [MIN_WAIT_MS]..[MAX_WAIT_MS] để không quay vòng rỗng cũng không treo vô hạn vì một Retry-After lạ. */
     private suspend fun awaitCooldown(rawWaitMs: Long) {
         val wait = rawWaitMs.coerceIn(MIN_WAIT_MS, MAX_WAIT_MS)
-        if (wait >= WAIT_NOTE_MIN_MS) onWait(wait)
+        // Báo mọi lần chờ, kể cả ngắn: tầng ngoài nhả slot hàng đợi ngay khi bắt đầu chờ
+        // (waitingCooldown); câu chờ trên giao diện tự lọc theo ngưỡng ở nơi nhận.
+        onWait(wait)
         delayer(wait)
     }
 
@@ -250,22 +297,32 @@ class FailoverChatModel(
     private class IdleTimeoutException : Exception()
 
     /**
-     * Chạy [block] với một «chó canh»: quá [callTimeoutMs] kể từ hoạt động cuối cùng mà block chưa xong
-     * thì hủy block và ném [IdleTimeoutException]. Hoạt động = block bắt đầu, và với streaming là mỗi lần
-     * có chữ mới (block gọi [bump]). Thời gian ì đo bằng chính đồng hồ [nowMs] của chuỗi (cùng đồng hồ
-     * với cooldown) nên ở máy thật nó là thời gian thật, còn test thời gian ảo lái được bằng đồng hồ giả.
-     * Hủy từ bên ngoài (người dùng dừng tác vụ) vẫn ném CancellationException như thường.
+     * Chạy [block] với một «chó canh» hai ngưỡng (Phòng AI 3.12): chưa có hoạt động nào (chưa ra
+     * chữ đầu tiên / chưa có hồi âm) thì chờ tối đa [firstByteTimeoutMs] — suy luận mức tối đa
+     * nghĩ lâu trước chữ đầu là bình thường, không cắt oan ở 60 giây như trước; đã có hoạt động
+     * (block gọi [bump] mỗi lần có chữ mới) thì im lặng quá [streamIdleTimeoutMs] mới cắt.
+     * Gọi không streaming không bao giờ bump nên hưởng trọn ngưỡng byte đầu tiên.
+     * Thời gian ì đo bằng chính đồng hồ [nowMs] của chuỗi (cùng đồng hồ với cooldown) nên ở máy
+     * thật nó là thời gian thật, còn test thời gian ảo lái được bằng đồng hồ giả.
+     * Hủy từ bên ngoài vẫn ném CancellationException như thường.
      */
     private suspend fun <T> withIdleTimeout(block: suspend (bump: () -> Unit) -> T): T {
         val lastActivityMs = AtomicLong(nowMs())
+        val gotActivity = AtomicBoolean(false)
         val timedOut = AtomicBoolean(false)
         return coroutineScope {
-            val work = async { block { lastActivityMs.set(nowMs()) } }
+            val work = async {
+                block {
+                    gotActivity.set(true)
+                    lastActivityMs.set(nowMs())
+                }
+            }
             val dog = async {
                 while (work.isActive) {
                     delay(WATCH_POLL_MS)
                     if (!work.isActive) break
-                    if (nowMs() - lastActivityMs.get() >= callTimeoutMs) {
+                    val limitMs = if (gotActivity.get()) streamIdleTimeoutMs else firstByteTimeoutMs
+                    if (nowMs() - lastActivityMs.get() >= limitMs) {
                         timedOut.set(true)
                         work.cancel()
                         break
@@ -316,15 +373,19 @@ class FailoverChatModel(
     }
 
     companion object {
-        /** Một lần gọi tối đa bao lâu không có hồi âm thì coi là key ì; không đặt thấp hơn — model xịn suy luận sâu có khi trả lời lâu thật. */
-        const val DEFAULT_CALL_TIMEOUT_MS = 60_000L
-        /** Mỗi lần chờ cooldown khi vòng lại: tối thiểu để không quay vòng rỗng, tối đa để một Retry-After lạ không treo tác vụ cả giờ. */
+        /** Chờ chữ/hồi âm đầu tiên tối đa 180 giây: suy luận mức tối đa nghĩ lâu là bình thường, không cắt oan. */
+        const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 180_000L
+        /** Đã có chữ rồi mà im lặng quá 60 giây thì coi là đứt truyền/key ì. */
+        const val DEFAULT_STREAM_IDLE_TIMEOUT_MS = 60_000L
+        /** Mỗi lần chờ cooldown khi vòng lại: tối thiểu để không quay vòng rỗng, tối đa bằng trần cooldown từng key (120 giây). */
         const val MIN_WAIT_MS = 1_000L
-        const val MAX_WAIT_MS = 600_000L
+        const val MAX_WAIT_MS = MAX_KEY_COOLDOWN_MS
         /** Chờ từ mức này mới báo ra giao diện (khớp ngưỡng ModelCaller.RETRY_WAIT_NOTE_MIN_MS ở :core). */
         const val WAIT_NOTE_MIN_MS = 10_000L
         /** Nhịp chó canh key ì kiểm tra hoạt động. */
         const val WATCH_POLL_MS = 250L
+        /** Trượt trọn bấy nhiêu vòng liên tiếp (lỗi tạm thời) thì dựng lại chuỗi từ cấu hình mới nhất. */
+        const val MAX_FAILED_PASSES_BEFORE_REBUILD = 3
     }
 }
 
@@ -334,7 +395,11 @@ private fun ModelError.isFailoverWorthy(): Boolean = when (this) {
     is ModelError.ChatGptLimitReached, is ModelError.Network, is ModelError.StreamCut, is ModelError.Upstream,
     is ModelError.Auth, is ModelError.SignInExpired, is ModelError.ModelNotFound,
     is ModelError.ModelNotAvailable, is ModelError.ToolsUnsupported,
-    is ModelError.ReasoningEffortRejected, is ModelError.ContextTooLong -> true
+    is ModelError.ReasoningEffortRejected, is ModelError.ContextTooLong,
+    // Phản hồi hỏng/proxy/tài khoản không dùng được giao diện này/model từ chối nội dung:
+    // nhà/key khác có thể cứu được — xoay tiếp, không dừng tác vụ (anh chốt 23/12/2026).
+    is ModelError.BadResponse, is ModelError.Proxy, is ModelError.ContentRefused,
+    is ModelError.ChatGptNotEligible, is ModelError.AccountPlanNotAllowed -> true
     is ModelError.Server -> status == 429 || status >= 500
     else -> false
 }
@@ -364,8 +429,13 @@ class NeverStopChatModel(
 
     private fun chain(): ChatModel = build() ?: throw ModelError.AllKeysDead()
 
-    override val capabilities: Capabilities get() = (current ?: chain().also { current = it }).capabilities
-    override val name: String get() = (current ?: chain().also { current = it }).name
+    // Chưa dựng được chuỗi (chưa cấu hình/key đang sửa dở): trả giá trị giữ chỗ thay vì ném lỗi
+    // làm chết tác vụ ngay ở bước ghi tên model — vòng lặp bên dưới sẽ chờ và dựng lại.
+    override val capabilities: Capabilities
+        get() = (current ?: runCatching { chain() }.getOrNull()?.also { current = it })?.capabilities
+            ?: Capabilities(toolCalls = true, vision = true, contextTokens = 128_000, reasoning = true)
+    override val name: String
+        get() = (current ?: runCatching { chain() }.getOrNull()?.also { current = it })?.name ?: "Phòng AI"
 
     override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply =
         loop { it.complete(system, messages, tools) }
@@ -391,6 +461,20 @@ class NeverStopChatModel(
             } catch (e: ModelError.AllDailyQuotaExhausted) {
                 current = null
                 awaitNewKey()
+            } catch (e: ModelError.ChainStale) {
+                // Chuỗi cũ trượt trọn mấy vòng: dựng lại ngay từ cấu hình/key mới nhất rồi thử tiếp.
+                current = null
+                onWait(REBUILD_WAIT_MS)
+                delayer(REBUILD_WAIT_MS)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Dựng chuỗi lỗi (cấu hình đang sửa dở, key vừa bị xoá...): chờ rồi dựng lại vô hạn,
+                // không ném ra làm chết tác vụ. Lỗi gọi model thật đã được chuỗi xử lý bên trong;
+                // tới đây chỉ còn lỗi dựng/cấu hình.
+                if (e is ModelError) throw e
+                current = null
+                awaitNewKey()
             }
         }
     }
@@ -404,5 +488,7 @@ class NeverStopChatModel(
     companion object {
         /** Nhịp kiểm lại key/lượt: đủ nhanh để key mới dán vào chạy tiếp trong ~1 phút, không gõ trạm liên tục. */
         const val DEFAULT_WAIT_MS = 60_000L
+        /** Chờ ngắn trước khi dựng lại chuỗi sau mấy vòng trượt trọn (key mới nhặt gần như ngay). */
+        const val REBUILD_WAIT_MS = 5_000L
     }
 }

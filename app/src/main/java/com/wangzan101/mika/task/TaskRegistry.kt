@@ -37,6 +37,16 @@ class TaskCenter<R : Any>(
 ) {
     private val running = mutableListOf<R>()
     private val queued = mutableListOf<R>()
+    /**
+     * Phòng AI 3.12: run đang CHỜ cooldown key (chuỗi mô hình báo qua onWait) không chiếm slot
+     * song song — tin/hội thoại mới được chạy ngay thay vì xếp hàng sau một run chỉ đang ngủ chờ
+     * key mở lại. Nhận diện theo identity (hai run bằng nhau về nội dung vẫn là hai run khác).
+     */
+    private val waitingCooldown: MutableSet<R> =
+        java.util.Collections.newSetFromMap(java.util.IdentityHashMap<R, Boolean>())
+
+    /** Số run thật sự chiếm slot: đang chạy trừ những run chỉ chờ cooldown. Chỉ gọi trong khóa. */
+    private fun activeCount(): Int = running.count { it !in waitingCooldown }
     /** 迁移中的调用方继续从这里拿资源，实际所有权归 [resources]。 */
     val clipLock get() = resources.clipboard
     val takeoverQueue get() = resources.takeoverQueue
@@ -62,7 +72,7 @@ class TaskCenter<R : Any>(
         val record = StoredRun(RunId(keyOf(run)), conversationId, goal, RunPhase.Preparing,
             channelPeer = channelPeer, channelMessageId = channelMessageId, followUpId = followUp?.id,
             resumeAttempts = followUp?.resumeAttempts ?: 0)
-        return if (!sameConversation && running.size < limit().max) {
+        return if (!sameConversation && activeCount() < limit().max) {
             store.save(record)
             running += run
             StartResult.Started(run)
@@ -114,14 +124,29 @@ class TaskCenter<R : Any>(
         return queued.removeAll { it === run }
     }
 
-    /** 任务结束(或排队时被取消);返回因此从队里放出来、该开始跑的任务。 */
+    @Synchronized fun isWaitingCooldown(run: R): Boolean = run in waitingCooldown
+
+    /**
+     * Run vào/ra trạng thái chờ cooldown (Phòng AI 3.12). Vào chờ: nhả slot, promote ngay các
+     * run đang xếp hàng vừa đủ chỗ và trả về chúng để caller khởi chạy. Ra chờ: chỉ gỡ cờ —
+     * run này vốn đã chạy từ trước nên không bị đẩy lại hàng đợi dù slot đang đầy bởi run mới.
+     */
     @Synchronized
-    fun onEnded(run: R): List<R> {
-        if (queued.removeAll { it === run }) return emptyList()
-        running.removeAll { it === run }
-        resources.releaseOwner(keyOf(run))
+    fun setWaitingCooldown(run: R, waiting: Boolean): List<R> {
+        if (running.none { it === run }) return emptyList()
+        return if (waiting) {
+            waitingCooldown += run
+            promote()
+        } else {
+            waitingCooldown -= run
+            emptyList()
+        }
+    }
+
+    /** Đưa run xếp hàng lên chạy tới khi hết slot trống (slot = giới hạn trừ run chờ cooldown). Chỉ gọi trong khóa. */
+    private fun promote(): List<R> {
         val started = mutableListOf<R>()
-        while (queued.isNotEmpty() && running.size < limit().max) {
+        while (queued.isNotEmpty() && activeCount() < limit().max) {
             val index = queued.indexOfFirst { candidate ->
                 running.none { conversationOf(it) == conversationOf(candidate) } &&
                     queued.takeWhile { it !== candidate }.none { conversationOf(it) == conversationOf(candidate) }
@@ -133,6 +158,16 @@ class TaskCenter<R : Any>(
             started += next
         }
         return started
+    }
+
+    /** 任务结束(或排队时被取消);返回因此从队里放出来、该开始跑的任务。 */
+    @Synchronized
+    fun onEnded(run: R): List<R> {
+        if (queued.removeAll { it === run }) return emptyList()
+        running.removeAll { it === run }
+        waitingCooldown -= run
+        resources.releaseOwner(keyOf(run))
+        return promote()
     }
 
     @Synchronized fun markRunning(run: R) {
