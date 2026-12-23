@@ -1752,6 +1752,33 @@ class ProviderStoreTest {
         assertEquals(listOf(3_000L), waits)
     }
 
+    // Tiêm rớt thượng nguồn (anh chốt 20:29 23/12/2026): key 1 sập xoay key 2 NGAY không
+    // chờ; cả hai cùng sập thì vòng lại sau 2 giây, tuyệt đối không ngủ 1 phút.
+    @Test fun upstreamDropRotatesKeyImmediatelyAndCyclesInSeconds() = runTest {
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
+        var clock = 0L
+        val attempts = mutableListOf<Int>()
+        val waits = mutableListOf<Long>()
+        var round = 0
+        fun scripted(index: Int) = object : ChatModel {
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+                attempts += index
+                if (index == 1) round++
+                if (round < 3) throw ModelError.Upstream(400, "Upstream request failed")
+                return ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
+            }
+        }
+        val model = FailoverChatModel(
+            listOf(scripted(1), scripted(2)), nowMs = { clock }, neverStop = true,
+            onWait = { waits += it }, delayer = { clock += it },
+        )
+        model.complete("s", emptyList(), emptyList())
+        assertEquals(listOf(1, 2, 1, 2, 1), attempts)
+        assertEquals(listOf(2_000L, 2_000L), waits)
+        assertEquals(4_000L, clock)
+    }
+
     @Test fun neverStopSingleLinkRateLimitedEventuallySucceeds() = runTest {
         val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
         var clock = 0L
