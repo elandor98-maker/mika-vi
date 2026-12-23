@@ -1678,8 +1678,8 @@ class ProviderStoreTest {
                 system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit,
             ): ModelReply {
                 attempts += 1
-                // Tổng 90 giây > đồng hồ 60 giây, nhưng cứ 30 giây lại có chữ mới → không bị cắt
-                repeat(3) { delay(30_000); onText("đoạn ${it + 1}") }
+                // Tổng 60 giây > ngưỡng đứt 30 giây, nhưng cứ 20 giây lại có chữ mới → không bị cắt
+                repeat(3) { delay(20_000); onText("đoạn ${it + 1}") }
                 return ModelReply(listOf(Part.Text("xong")), StopReason.EndTurn, Usage(5, 5))
             }
         }
@@ -1935,7 +1935,7 @@ class ProviderStoreTest {
         assertEquals(Usage(7, 7), model.complete("s", emptyList(), emptyList()).usage)
     }
 
-    @Test fun streamStallAfterFirstTextIsCutAt60Seconds() = runTest {
+    @Test fun streamStallAfterFirstTextIsCutAt30Seconds() = runTest {
         val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
         val attempts = mutableListOf<Int>()
         val stallsMidStream = object : StreamingChatModel {
@@ -1948,7 +1948,7 @@ class ProviderStoreTest {
                 attempts += 1
                 delay(90_000) // chữ đầu tiên ở 90 giây: trong ngưỡng byte đầu 180 giây
                 onText("đoạn đầu")
-                delay(120_000) // rồi im lặng: quá ngưỡng stream-idle 60 giây thì cắt
+                delay(120_000) // rồi im lặng: quá ngưỡng stream-idle 30 giây thì cắt
                 return ModelReply(emptyList(), StopReason.EndTurn, Usage(9, 9))
             }
         }
@@ -2063,7 +2063,7 @@ class ProviderStoreTest {
         assertEquals(3_000L, NeverStopChatModel.DEFAULT_WAIT_MS)
         assertEquals(5_000L, FailoverChatModel.MAX_WAIT_MS)
         assertEquals(180_000L, FailoverChatModel.DEFAULT_FIRST_BYTE_TIMEOUT_MS)
-        assertEquals(60_000L, FailoverChatModel.DEFAULT_STREAM_IDLE_TIMEOUT_MS)
+        assertEquals(30_000L, FailoverChatModel.DEFAULT_STREAM_IDLE_TIMEOUT_MS)
     }
 
     private class FakeModel(override val capabilities: Capabilities) : ChatModel {

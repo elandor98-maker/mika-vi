@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicLong
  *   nhờ vậy lần thử ĐẦU TIÊN của một tác vụ rơi vào key đang sống nếu có key sống.
  * - Đồng hồ key ì: chờ byte/chữ ĐẦU TIÊN tối đa [firstByteTimeoutMs] (180 giây — suy luận mức
  *   tối đa có khi nghĩ lâu mới ra chữ đầu, cắt sớm là giết oan), sau khi đã có chữ thì im lặng
- *   quá [streamIdleTimeoutMs] (60 giây) mới cắt, tính là lỗi hạ tầng rồi chuyển mắt xích khác.
+ *   quá [streamIdleTimeoutMs] (30 giây) mới cắt, tính là lỗi hạ tầng rồi chuyển mắt xích khác.
  * - [neverStop] (chỉ chuỗi mô hình chính): mọi mắt xích đều trượt vì lỗi TẠM THỜI (giới hạn theo phút,
  *   máy chủ, mạng, đứt truyền) thì KHÔNG ném lỗi dừng tác vụ — chờ mắt xích sớm nhất mở lại cooldown
  *   rồi vòng lại TỪ MẮT XÍCH ĐẦU. Chỉ dừng khi mọi key đều chết vì xác thực ([ModelError.AllKeysDead])
@@ -72,7 +72,7 @@ class FailoverChatModel(
     private val onWait: (Long) -> Unit = {},
     /** Chờ hồi âm/chữ đầu tiên tối đa bao lâu thì coi là key ì và cắt (suy luận max: 180 giây). */
     private val firstByteTimeoutMs: Long = DEFAULT_FIRST_BYTE_TIMEOUT_MS,
-    /** Đã có chữ rồi mà im lặng quá lâu này thì coi là đứt truyền và cắt (60 giây). */
+    /** Đã có chữ rồi mà im lặng quá lâu này thì coi là đứt truyền và cắt (30 giây). */
     private val streamIdleTimeoutMs: Long = DEFAULT_STREAM_IDLE_TIMEOUT_MS,
     /** Chỗ chờ cooldown khi vòng lại (v3.5); tách ra để test đi theo đồng hồ giả. */
     private val delayer: suspend (Long) -> Unit = { delay(it) },
@@ -383,8 +383,8 @@ class FailoverChatModel(
     companion object {
         /** Chờ chữ/hồi âm đầu tiên tối đa 180 giây: suy luận mức tối đa nghĩ lâu là bình thường, không cắt oan. */
         const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 180_000L
-        /** Đã có chữ rồi mà im lặng quá 60 giây thì coi là đứt truyền/key ì. */
-        const val DEFAULT_STREAM_IDLE_TIMEOUT_MS = 60_000L
+        /** Đã có chữ rồi mà im lặng quá 30 giây thì coi là đứt truyền, xoay key ngay (anh chốt 20:29: không chờ 1 phút). Chưa có chữ đầu vẫn chờ 180 giây vì suy luận max nghĩ lâu là bình thường, cắt sớm giết oan. */
+        const val DEFAULT_STREAM_IDLE_TIMEOUT_MS = 30_000L
         /** Mỗi lần chờ khi vòng lại: 0,5–5 giây, xoay key ngay, hết key vòng tiếp. */
         const val MIN_WAIT_MS = 500L
         const val MAX_WAIT_MS = MAX_KEY_COOLDOWN_MS
