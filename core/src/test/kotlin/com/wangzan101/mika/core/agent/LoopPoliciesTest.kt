@@ -188,10 +188,10 @@ class LoopPoliciesTest {
     private val fixed = RetryPolicy(jitter = { 1.0 })
 
     @Test fun retriesOnlyTransientErrors() {
-        assertEquals(2000L, fixed.delayFor(ModelError.Network(), 0))
-        assertEquals(2000L, fixed.delayFor(ModelError.Server(503), 0))
-        assertEquals(2000L, fixed.delayFor(ModelError.RateLimited(null), 0))
-        assertEquals(2000L, fixed.delayFor(ModelError.StreamCut(), 0))
+        assertEquals(1000L, fixed.delayFor(ModelError.Network(), 0))
+        assertEquals(1000L, fixed.delayFor(ModelError.Server(503), 0))
+        assertEquals(1000L, fixed.delayFor(ModelError.RateLimited(null), 0))
+        assertEquals(1000L, fixed.delayFor(ModelError.StreamCut(), 0))
         assertEquals("stream_cut", RetryPolicy.label(ModelError.StreamCut()))
         for (e in listOf(ModelError.Server(400), ModelError.Server(404), ModelError.Auth(), ModelError.QuotaExceeded(),
             ModelError.ModelNotFound(), ModelError.ContentRefused(), ModelError.BadResponse(), ModelError.ContextTooLong(), IllegalStateException())) {
@@ -201,26 +201,26 @@ class LoopPoliciesTest {
 
     @Test fun backoffDoublesUpToCapAndStopsAfterMaxRetries() {
         val p = RetryPolicy(maxRetries = 5, jitter = { 1.0 })
-        assertEquals(listOf(2000L, 4000L, 8000L, 16000L, 32000L), (0..4).map { p.delayFor(ModelError.Network(), it) })
+        assertEquals(listOf(1000L, 2000L, 4000L, 5000L, 5000L), (0..4).map { p.delayFor(ModelError.Network(), it) })
         assertNull(p.delayFor(ModelError.Network(), 5))
     }
 
     @Test fun jitterKeepsHalfTheWait() {
-        assertEquals(1000L, RetryPolicy(jitter = { 0.0 }).delayFor(ModelError.Network(), 0))
-        assertEquals(1500L, RetryPolicy(jitter = { 0.5 }).delayFor(ModelError.Network(), 0))
+        assertEquals(500L, RetryPolicy(jitter = { 0.0 }).delayFor(ModelError.Network(), 0))
+        assertEquals(750L, RetryPolicy(jitter = { 0.5 }).delayFor(ModelError.Network(), 0))
     }
 
     @Test fun taskWaitBudgetStopsRetrying() {
         val p = RetryPolicy(jitter = { 1.0 }, taskWaitBudgetMs = 3500)
-        assertEquals(2000L, p.delayFor(ModelError.Network(), 0, waitedInTaskMs = 1500))
-        assertNull(p.delayFor(ModelError.Network(), 0, waitedInTaskMs = 1600))
+        assertEquals(1000L, p.delayFor(ModelError.Network(), 0, waitedInTaskMs = 2500))
+        assertNull(p.delayFor(ModelError.Network(), 0, waitedInTaskMs = 2600))
         assertNull(p.delayFor(ModelError.RateLimited(5000), 0))
         assertNull(RetryPolicy.NONE.delayFor(ModelError.Server(503), 0))
     }
 
     @Test fun retryAfterIsHonouredAndCapped() {
         assertEquals(5000L, fixed.delayFor(ModelError.RateLimited(5000), 0))
-        assertEquals(120_000L, fixed.delayFor(ModelError.RateLimited(600_000), 0))
+        assertEquals(5_000L, fixed.delayFor(ModelError.RateLimited(600_000), 0))
     }
 
     // Anh chốt 23/12/2026: mặc định KHÔNG trần lần/giờ — lỗi tạm thời tự thử lại vô hạn tới khi xong.
@@ -236,7 +236,7 @@ class LoopPoliciesTest {
     @Test fun upstreamFailureIsTransientAndRetried() {
         val e = ModelError.Upstream(400, "Upstream request failed")
         assertTrue(RetryPolicy.transient(e))
-        assertEquals(2000L, fixed.delayFor(e, 0))
+        assertEquals(1000L, fixed.delayFor(e, 0))
         assertEquals("upstream_400", RetryPolicy.label(e))
     }
 }

@@ -107,8 +107,7 @@ fun keyChipUi(status: KeyLinkStatus?, isServing: Boolean, nowMs: Long, dailyRese
             dailyResetHint
         } else {
             val remainMs = s.cooldownUntilMs - nowMs
-            if (remainMs <= 90_000L) "mở lại sau ~1 phút"
-            else "mở lại sau ~${(remainMs + 59_999L) / 60_000L} phút"
+            "tự thử lại sau ~${(remainMs + 999L) / 1_000L} giây"
         }
         return KeyChipUi(KeyChip.Cooldown, "Hết lượt", hint)
     }
@@ -125,24 +124,23 @@ data class KeyRowUi(val index: Int, val tail: String, val chip: KeyChipUi)
  * Một mắt xích sập vì [e] thì bị bỏ qua bao lâu (ms). Bảng này là NGUỒN DUY NHẤT: [FailoverChatModel]
  * dùng khi đánh dấu mắt xích lúc chạy, [ProviderStore] dùng khi ghi kết quả kiểm tra key trước
  * (v3.5) — hai nơi phải ra cùng một con số, nếu không chip trong Cài đặt sẽ nói khác với hành vi thật.
- * Giới hạn theo phút: theo Retry-After của nhà cung cấp, không có thì 60 giây. Hết lượt ngày / key chết /
- * model không còn: 120 giây. Lỗi hạ tầng (máy chủ, mạng, đứt truyền, key ì bị cắt): 30 giây.
- * Trần cứng MỌI loại lỗi là [MAX_KEY_COOLDOWN_MS] = 120 giây (Phòng AI 3.12): không key nào bị
- * bỏ qua lâu hơn thế trong một vòng, kể cả khi trạm trả Retry-After dài hơn.
+ * Anh chốt 20:29 23/12/2026: rớt phiên là xoay key kia ngay, hết key vòng lại thử tiếp sau
+ * VÀI GIÂY — tuyệt đối không chờ 1 phút hay lâu hơn. Trần cứng MỌI loại lỗi là
+ * [MAX_KEY_COOLDOWN_MS] = 5 giây, kể cả khi trạm trả Retry-After 44 phút.
  */
-const val MAX_KEY_COOLDOWN_MS = 120_000L
+const val MAX_KEY_COOLDOWN_MS = 5_000L
 
 fun keyCooldownMs(e: ModelError): Long = when (e) {
-    // Retry-After của trạm trung gian có khi 44 phút: tin tuyệt đối là app im lặng cả giờ
-    // dù key mở lại sớm hơn (anh bắt 23/12/2026). Kẹp trần 120 giây khớp RetryPolicy ở
-    // :core — thử sớm mà vẫn bị giới hạn thì cooldown vòng tiếp, không mất gì.
-    is ModelError.RateLimited -> (e.retryAfterMs ?: 60_000L).coerceIn(1_000L, MAX_KEY_COOLDOWN_MS)
+    // Retry-After của trạm trung gian có khi 44 phút: tin tuyệt đối là app im lặng cả giờ.
+    // Kẹp trần 5 giây (anh chốt 20:29 23/12/2026) — xoay key kia ngay, hết key vòng lại
+    // sau vài giây; vẫn bị giới hạn thì vòng tiếp, không ngủ chờ.
+    is ModelError.RateLimited -> (e.retryAfterMs ?: 3_000L).coerceIn(500L, MAX_KEY_COOLDOWN_MS)
     is ModelError.QuotaExceeded, is ModelError.DailyBudgetExceeded, is ModelError.ChatGptLimitReached,
     is ModelError.Auth, is ModelError.SignInExpired, is ModelError.ModelNotFound, is ModelError.ModelNotAvailable,
     is ModelError.ToolsUnsupported, is ModelError.ReasoningEffortRejected -> MAX_KEY_COOLDOWN_MS
     // Ngữ cảnh quá dài: tầng gọi nén xong gửi lại ngay, không bắt mắt xích chờ cooldown.
     is ModelError.ContextTooLong -> 0L
-    else -> 30_000L
+    else -> 2_000L
 }
 
 /**

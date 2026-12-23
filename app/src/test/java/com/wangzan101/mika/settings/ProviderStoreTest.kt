@@ -1739,7 +1739,7 @@ class ProviderStoreTest {
         }
         val ids = listOf(ServingLink("g", "Gemini", 1, 2, "m1"), ServingLink("g", "Gemini", 2, 2, "m1"))
         val model = FailoverChatModel(
-            listOf(scripted(1, 60_000L), scripted(2, null)),
+            listOf(scripted(1, 3_000L), scripted(2, null)),
             nowMs = { clock },
             linkIds = ids,
             neverStop = true,
@@ -1747,9 +1747,9 @@ class ProviderStoreTest {
             delayer = { clock += it },
         )
         model.complete("s", emptyList(), emptyList())
-        // Vòng 1 cả hai key đều bị giới hạn theo phút → chờ đúng 60 giây → vòng 2 chạy lại TỪ KEY ĐẦU và thành công ở đó
+        // Vòng 1 cả hai key đều bị giới hạn → xoay ngay, hết key chờ 3 giây → vòng 2 TỪ KEY ĐẦU thành công (anh chốt 20:29: không chờ 1 phút)
         assertEquals(listOf(1, 2, 1), attempts)
-        assertEquals(listOf(60_000L), waits)
+        assertEquals(listOf(3_000L), waits)
     }
 
     @Test fun neverStopSingleLinkRateLimitedEventuallySucceeds() = runTest {
@@ -1771,13 +1771,13 @@ class ProviderStoreTest {
         // Đúng cảnh người dùng gặp: MỘT key duy nhất bị giới hạn theo phút — app tự chờ rồi thử lại, không dừng bắt bấm tay
         model.complete("s", emptyList(), emptyList())
         assertEquals(3, calls)
-        assertEquals(120_000L, clock)
+        assertEquals(6_000L, clock)
     }
 
-    // Trạm trả Retry-After 44 phút (2.640.000ms): cooldown phải kẹp trần 120 giây,
-    // không được im lặng trọn 44 phút (anh bắt 23/12/2026).
-    @Test fun rateLimitedRetryAfterCappedAtTwoMinutes() = runTest {
-        assertEquals(120_000L, keyCooldownMs(ModelError.RateLimited(2_640_000L)))
+    // Trạm trả Retry-After 44 phút (2.640.000ms): cooldown kẹp trần 5 giây, thử lại ngay
+    // vài giây (anh chốt 20:29 23/12/2026: không chờ 1 phút hay lâu hơn).
+    @Test fun rateLimitedRetryAfterCappedAtFiveSeconds() = runTest {
+        assertEquals(5_000L, keyCooldownMs(ModelError.RateLimited(2_640_000L)))
         val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
         var clock = 0L
         var calls = 0
@@ -1795,7 +1795,7 @@ class ProviderStoreTest {
         )
         model.complete("s", emptyList(), emptyList())
         assertEquals(2, calls)
-        assertEquals(120_000L, clock)
+        assertEquals(5_000L, clock)
     }
 
     // Anh chốt 23/12/2026: mọi key chết thì giữ nhiệm vụ chờ key mới, tự chạy tiếp — không
@@ -1941,7 +1941,7 @@ class ProviderStoreTest {
         assertEquals(listOf("đoạn đầu", "", "xong"), shown)
     }
 
-    @Test fun rebuiltChainRespectsDiskCooldownCappedAt120Seconds() = runTest {
+    @Test fun rebuiltChainRespectsDiskCooldownCappedAtFiveSeconds() = runTest {
         val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
         var clock = 1_000_000L
         var calls = 0
@@ -1953,7 +1953,7 @@ class ProviderStoreTest {
                 return ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
             }
         }
-        // Cooldown đĩa còn 10 phút: chuỗi dựng lại phải chờ, nhưng phần chờ kẹp trần 120 giây,
+        // Cooldown đĩa còn 10 phút: chuỗi dựng lại chờ kẹp trần 5 giây,
         // và tuyệt đối không gõ key ngay lúc mới dựng.
         val model = FailoverChatModel(
             listOf(only), nowMs = { clock }, neverStop = true,
@@ -1964,8 +1964,8 @@ class ProviderStoreTest {
         )
         model.complete("s", emptyList(), emptyList())
         assertEquals(1, calls)
-        assertEquals(listOf(120_000L), waits)
-        assertEquals(1_120_000L, clock)
+        assertEquals(listOf(5_000L), waits)
+        assertEquals(1_005_000L, clock)
     }
 
     @Test fun permanentConfigErrorsDoNotLoopForever() = runTest {
@@ -2026,12 +2026,14 @@ class ProviderStoreTest {
         assertEquals(listOf(1, 2, 2), attempts)
     }
 
-    @Test fun everyKeyCooldownIsCappedAt120Seconds() {
-        assertEquals(120_000L, MAX_KEY_COOLDOWN_MS)
-        assertEquals(120_000L, keyCooldownMs(ModelError.QuotaExceeded()))
-        assertEquals(120_000L, keyCooldownMs(ModelError.Auth()))
-        assertEquals(120_000L, keyCooldownMs(ModelError.ModelNotFound("m")))
-        assertEquals(120_000L, keyCooldownMs(ModelError.ReasoningEffortRejected("x")))
+    @Test fun everyKeyCooldownIsCappedAtFiveSeconds() {
+        assertEquals(5_000L, MAX_KEY_COOLDOWN_MS)
+        assertEquals(5_000L, keyCooldownMs(ModelError.QuotaExceeded()))
+        assertEquals(5_000L, keyCooldownMs(ModelError.Auth()))
+        assertEquals(5_000L, keyCooldownMs(ModelError.ModelNotFound("m")))
+        assertEquals(5_000L, keyCooldownMs(ModelError.ReasoningEffortRejected("x")))
+        assertEquals(2_000L, keyCooldownMs(ModelError.Upstream(400, "Upstream request failed")))
+        assertEquals(3_000L, NeverStopChatModel.DEFAULT_WAIT_MS)
         assertEquals(120_000L, FailoverChatModel.MAX_WAIT_MS)
         assertEquals(180_000L, FailoverChatModel.DEFAULT_FIRST_BYTE_TIMEOUT_MS)
         assertEquals(60_000L, FailoverChatModel.DEFAULT_STREAM_IDLE_TIMEOUT_MS)

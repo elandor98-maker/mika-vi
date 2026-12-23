@@ -240,7 +240,7 @@ internal class ModelCaller(
 
     companion object {
         /** Chờ thử lại từ mức này trở lên mới báo ra giao diện (chờ ngắn hơn thì chớp mắt là qua, báo chỉ thêm rối). */
-        const val RETRY_WAIT_NOTE_MIN_MS = 10_000L
+        const val RETRY_WAIT_NOTE_MIN_MS = 4_000L
 
         /** [RunEvent.ModelReply.role] 的取值;分工没起作用时为 null。 */
         const val ROLE_MAIN = "main"

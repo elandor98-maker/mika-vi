@@ -59,7 +59,8 @@ class FailoverChatModel(
     /**
      * Hạn cooldown ĐÃ LƯU ĐĨA của từng mắt xích (epoch ms, 0 = không): chuỗi dựng lại phải tôn
      * trọng hạn này — key vừa bị giới hạn ở vòng trước không bị gõ lại ngay khi chuỗi mới dựng
-     * (Phòng AI 3.12). Phần còn lại bị kẹp trần [MAX_KEY_COOLDOWN_MS] như mọi cooldown.
+     * (Phòng AI 3.12). Phần còn lại bị kẹp trần [MAX_KEY_COOLDOWN_MS] = 5 giây (anh chốt
+     * 20:29 23/12/2026: không chờ 1 phút hay lâu hơn) như mọi cooldown.
      */
     private val linkCooldownUntilMs: List<Long> = emptyList(),
     /** Chuỗi mô hình chính: lỗi tạm thời ở mọi mắt xích thì chờ cooldown rồi vòng lại, không dừng (v3.5). */
@@ -83,8 +84,8 @@ class FailoverChatModel(
     override val capabilities: Capabilities get() = links.first().capabilities
     override val name: String get() = links.first().name
 
-    // Khởi tạo từ cooldown đã lưu đĩa (chuỗi dựng lại tôn trọng hạn cũ), kẹp phần còn lại
-    // trong trần 120 giây để một hạn cũ dài bất thường không treo chuỗi mới cả giờ.
+    // Khởi tạo từ cooldown đã lưu đĩa, kẹp phần còn lại trong trần 5 giây để một hạn cũ
+    // dài bất thường (vd 44 phút ghi từ bản cũ) không treo chuỗi mới.
     private val deadUntilMs = LongArray(links.size) { i ->
         val until = linkCooldownUntilMs.getOrElse(i) { 0L }
         if (until <= 0L) 0L else minOf(until, nowMs() + MAX_KEY_COOLDOWN_MS)
@@ -179,7 +180,7 @@ class FailoverChatModel(
                 // Mắt xích nào cũng đang trong cooldown của chính lần gọi này: chờ mắt xích sớm nhất mở lại rồi vòng tiếp.
                 val earliest = order.minOf { deadUntilMs[it] }
                 awaitCooldown(earliest - now)
-                // Đã chờ đủ phần còn lại (trần chờ 120 giây khớp trần cooldown): mắt xích sớm
+                // Đã chờ đủ phần còn lại (trần chờ 5 giây khớp trần cooldown): mắt xích sớm
                 // nhất coi như mở lại, không phụ thuộc đồng hồ có tiến đúng bằng thời gian chờ
                 // hay không (test thời gian ảo chờ không tiến đồng hồ thật sẽ quay vòng rỗng).
                 order.filter { deadUntilMs[it] <= earliest }.forEach { deadUntilMs[it] = 0L }
@@ -274,7 +275,7 @@ class FailoverChatModel(
         }
     }
 
-    /** Chờ trước vòng thử tiếp theo: đúng hạn cooldown thật nhưng kẹp trong [MIN_WAIT_MS]..[MAX_WAIT_MS] để không quay vòng rỗng cũng không treo vô hạn vì một Retry-After lạ. */
+    /** Chờ trước vòng thử tiếp theo: kẹp trong [MIN_WAIT_MS]..[MAX_WAIT_MS] = 0,5–5 giây (anh chốt 20:29 23/12/2026: thử lại ngay vài giây, không chờ 1 phút). */
     private suspend fun awaitCooldown(rawWaitMs: Long) {
         val wait = rawWaitMs.coerceIn(MIN_WAIT_MS, MAX_WAIT_MS)
         // Báo mọi lần chờ, kể cả ngắn: tầng ngoài nhả slot hàng đợi ngay khi bắt đầu chờ
@@ -384,11 +385,11 @@ class FailoverChatModel(
         const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 180_000L
         /** Đã có chữ rồi mà im lặng quá 60 giây thì coi là đứt truyền/key ì. */
         const val DEFAULT_STREAM_IDLE_TIMEOUT_MS = 60_000L
-        /** Mỗi lần chờ cooldown khi vòng lại: tối thiểu để không quay vòng rỗng, tối đa bằng trần cooldown từng key (120 giây). */
-        const val MIN_WAIT_MS = 1_000L
+        /** Mỗi lần chờ khi vòng lại: 0,5–5 giây, xoay key ngay, hết key vòng tiếp. */
+        const val MIN_WAIT_MS = 500L
         const val MAX_WAIT_MS = MAX_KEY_COOLDOWN_MS
         /** Chờ từ mức này mới báo ra giao diện (khớp ngưỡng ModelCaller.RETRY_WAIT_NOTE_MIN_MS ở :core). */
-        const val WAIT_NOTE_MIN_MS = 10_000L
+        const val WAIT_NOTE_MIN_MS = 4_000L
         /** Nhịp chó canh key ì kiểm tra hoạt động. */
         const val WATCH_POLL_MS = 250L
         /** Trượt trọn bấy nhiêu vòng liên tiếp (lỗi tạm thời) thì dựng lại chuỗi từ cấu hình mới nhất. */
@@ -493,9 +494,9 @@ class NeverStopChatModel(
     }
 
     companion object {
-        /** Nhịp kiểm lại key/lượt: đủ nhanh để key mới dán vào chạy tiếp trong ~1 phút, không gõ trạm liên tục. */
-        const val DEFAULT_WAIT_MS = 60_000L
+        /** Nhịp kiểm lại key/lượt: 3 giây (anh chốt 20:29 23/12/2026: không chờ 1 phút). */
+        const val DEFAULT_WAIT_MS = 3_000L
         /** Chờ ngắn trước khi dựng lại chuỗi sau mấy vòng trượt trọn (key mới nhặt gần như ngay). */
-        const val REBUILD_WAIT_MS = 5_000L
+        const val REBUILD_WAIT_MS = 1_000L
     }
 }

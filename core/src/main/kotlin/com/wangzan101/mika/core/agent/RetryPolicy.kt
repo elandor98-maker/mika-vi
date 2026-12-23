@@ -17,9 +17,11 @@ import kotlin.random.Random
  */
 class RetryPolicy(
     val maxRetries: Int = Int.MAX_VALUE,
-    private val baseMs: Long = 2_000,
-    private val maxBackoffMs: Long = 60_000,
-    private val retryAfterCapMs: Long = 120_000,
+    // Anh chốt 20:29 23/12/2026: rớt phiên thử lại ngay vài giây, không chờ 1 phút hay
+    // lâu hơn — mọi lần chờ kẹp tối đa 5 giây, Retry-After dài cũng vậy.
+    private val baseMs: Long = 1_000,
+    private val maxBackoffMs: Long = 5_000,
+    private val retryAfterCapMs: Long = 5_000,
     /** 一个任务里所有重试等待加起来的上限。 */
     val taskWaitBudgetMs: Long = Long.MAX_VALUE,
     private val jitter: () -> Double = { Random.nextDouble() },
