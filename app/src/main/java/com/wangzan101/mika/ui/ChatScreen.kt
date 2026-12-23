@@ -330,13 +330,11 @@ fun ChatScreen(
     var bankCardDismissed by remember { mutableStateOf(false) }
     var bankConfirmOff by remember { mutableStateOf(false) }
     var bankOffNote by remember { mutableStateOf<String?>(null) }
-    // Mở app vào thẳng màn hình này: thử bật lại quyền đã tắt khi đi ngân hàng.
-    LaunchedEffect(bankMode) { bankMode?.restoreOnLaunch() }
-    // Quay lại app (ví dụ vừa bật tay Tùy chọn nhà phát triển theo thẻ nhắc): thử bật lại tiếp.
+    // KHÔNG tự restore khi mở/quay lại app (anh chốt 23/12): nút tổng tắt hết Trợ năng
+    // phải tắt BỀN đi ngân hàng, chỉ bấm bật lại (nút tổng/tile/thẻ nhắc) mới khôi phục.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         bankCardDismissed = false
         providerStore?.autoCheckKeys()
-        scope.launch { bankMode?.restoreOnLaunch() }
     }
     /** 长按了的那条消息;菜单开着(收起的动画放完才清掉)。 */
     var menu by remember { mutableStateOf<MessageTarget?>(null) }

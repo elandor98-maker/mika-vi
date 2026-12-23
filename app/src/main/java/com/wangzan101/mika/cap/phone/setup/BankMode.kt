@@ -207,6 +207,10 @@ class BankMode(
         if (current.isNotEmpty()) {
             val saved = AccessibilityList.union(prefs.getString(KEY_SAVED_SERVICES, null), current.joinToString(":"))
             prefs.edit().putString(KEY_SAVED_SERVICES, saved).apply()
+            // Chặn AccessibilityRepair TRƯỚC khi gỡ danh sách: repair thấy dịch vụ rớt là
+            // tự bật lại Phòng AI sau ~4 giây nếu cờ pending chưa kịp ghi (lỗi 3.9).
+            // Chỉ restore() (nút tổng/tile/công tắc) mới được bật lại.
+            setPending(true)
             if (!writeAccessibilityList("") || enabledAccessibilityServices().isNotEmpty()) {
                 val fail = BankStepResult(BankStep.Failed, "không tắt hết được danh sách trợ năng")
                 return@withLock BankOffResult(fail, null, fail)
@@ -266,7 +270,7 @@ class BankMode(
         val ownOk = ensureOwnAccessibility()
         val motChamOk = ensureMotChamAccessibility()
         val a11y = savedOk && ownOk && motChamOk
-        if (a11y) prefs.edit().remove(KEY_SAVED_SERVICES).apply()
+        if (a11y) prefs.edit().remove(KEY_SAVED_SERVICES).remove(KEY_OWN_OFF).apply()
         val dev = ensureDeveloperOptions()
         if (dev) ensureWirelessDebugging()
         val result = when {
@@ -288,10 +292,15 @@ class BankMode(
      */
     suspend fun setAccessibilityOnly(on: Boolean): BankStepResult = mutex.withLock {
         if (!on) {
+            // Ghi cờ tắt tay TRƯỚC khi gỡ, không thì AccessibilityRepair tự bật lại sau ~4 giây
+            // và công tắc riêng thành vô nghĩa. Chỉ bật tay/restore mới xoá cờ này.
+            prefs.edit().putBoolean(KEY_OWN_OFF, true).apply()
             val r = removeOwnAccessibility()
-            if (r.step != BankStep.Failed) setPending(false)
+            if (r.step == BankStep.Failed) prefs.edit().remove(KEY_OWN_OFF).apply()
+            else setPending(false)
             return@withLock r
         }
+        prefs.edit().remove(KEY_OWN_OFF).apply()
         if (ownAccessibilityEnabled()) return@withLock BankStepResult(BankStep.NotNeeded)
         if (!canWriteSecureDirectly() && shell() == null) {
             return@withLock BankStepResult(
@@ -378,6 +387,19 @@ class BankMode(
         const val KEY_OFF = "permissions_off"
         /** Ảnh chụp mọi dịch vụ Trợ năng đang bật lúc bấm nút tổng tắt hết, để bật lại khôi phục đúng. */
         const val KEY_SAVED_SERVICES = "saved_accessibility_services"
+        /** Anh tự tắt riêng Trợ năng Phòng AI bằng công tắc: repair không được tự bật lại. */
+        const val KEY_OWN_OFF = "own_accessibility_off_by_user"
+        const val PREFS_NAME = PREFS
+
+        /**
+         * Đang ở trạng thái tắt chủ đích (nút tổng bank-off chờ restore, hoặc công tắc riêng
+         * đang tắt): AccessibilityRepair phải đứng yên, chỉ restore/bật tay mới bật lại.
+         * Đọc thẳng prefs mỗi lần hỏi nên đúng cả sau khi tiến trình khởi động lại.
+         */
+        fun repairBlocked(context: Context): Boolean {
+            val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return p.getBoolean(KEY_OFF, false) || p.getBoolean(KEY_OWN_OFF, false)
+        }
         /** Hai lần thử bật lại tự động cách nhau tối thiểu chừng này, tránh dội liên tục mỗi lần quay lại app. */
         const val RESTORE_THROTTLE_MS = 5_000L
     }

@@ -75,7 +75,9 @@ class BuiltinShellRecovery(
         restart = { gap -> if (canWriteSecure()) restartDirectly(gap) else permissions.restartAccessibility(gap) },
         consent = { settings.consent.value },
         direct = ::canWriteSecure,
-        allowed = { !FeatureFlags.get(app).quitRequested() },
+        // Bank-off/công tắc riêng đang tắt chủ đích thì repair đứng yên (lỗi 3.9: tự bật lại
+        // Phòng AI sau ~4 giây làm nút tổng không tắt bền được); chỉ restore mới bật lại.
+        allowed = { !FeatureFlags.get(app).quitRequested() && !BankMode.repairBlocked(app) },
     )
 
     private fun canWriteSecure() =
