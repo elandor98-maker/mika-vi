@@ -66,6 +66,9 @@ internal fun userReason(e: ModelError): String = when (e) {
     is ModelError.AllKeysDead -> "Tất cả các key đã lưu đều bị nhà cung cấp từ chối (lỗi xác thực — key đã chết hoặc bị thu hồi). Nhiệm vụ vẫn được giữ trong hàng đợi: dán key mới trong Cài đặt › Mô hình là tự chạy tiếp, không cần bấm Tiếp tục/Bắt đầu lại."
     is ModelError.QuotaExceeded -> "Hạn mức của tài khoản mô hình đã dùng hết, hãy kiểm tra số dư hoặc gói dịch vụ của tài khoản nhà cung cấp."
     is ModelError.AllDailyQuotaExhausted -> "Tất cả các key đều đã hết lượt miễn phí của hôm nay. Nhiệm vụ vẫn được giữ trong hàng đợi và tự chạy tiếp khi lượt mở lại (khoảng 15:00) hoặc khi có key mới, không cần bấm Tiếp tục/Bắt đầu lại."
+    // Tín hiệu nội bộ dựng lại chuỗi dự phòng; lọt tới đây nghĩa là vòng dựng lại đã hết,
+    // nói đúng bản chất tạm thời, không đổ lỗi key/cấu hình.
+    is ModelError.ChainStale -> "Chuỗi nhà cung cấp vừa được dựng lại từ cấu hình mới nhất nhưng vẫn chưa gọi được mô hình. Đây là lỗi tạm thời của trạm, nhiệm vụ tự thử lại, không cần bấm gì."
     is ModelError.TaskBudgetExceeded -> "Đã đạt giới hạn ngân sách ${e.limit} Token của tác vụ này, tác vụ chưa hoàn thành."
     is ModelError.DailyBudgetExceeded ->
         "Nhà cung cấp 「${e.providerName}」 đã đạt giới hạn ngân sách ${e.limit} Token của hôm nay, tác vụ chưa hoàn thành. Sẽ tự động khôi phục sau khi qua ngày mới theo giờ trên máy."
