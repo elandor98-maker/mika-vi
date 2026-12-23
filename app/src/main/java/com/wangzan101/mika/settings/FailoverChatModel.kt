@@ -177,7 +177,12 @@ class FailoverChatModel(
             val due = order.filter { now >= deadUntilMs[it] }
             if (due.isEmpty() && neverStop) {
                 // Mắt xích nào cũng đang trong cooldown của chính lần gọi này: chờ mắt xích sớm nhất mở lại rồi vòng tiếp.
-                awaitCooldown(order.minOf { deadUntilMs[it] } - now)
+                val earliest = order.minOf { deadUntilMs[it] }
+                awaitCooldown(earliest - now)
+                // Đã chờ đủ phần còn lại (trần chờ 120 giây khớp trần cooldown): mắt xích sớm
+                // nhất coi như mở lại, không phụ thuộc đồng hồ có tiến đúng bằng thời gian chờ
+                // hay không (test thời gian ảo chờ không tiến đồng hồ thật sẽ quay vòng rỗng).
+                order.filter { deadUntilMs[it] <= earliest }.forEach { deadUntilMs[it] = 0L }
                 continue
             }
             val pass = if (neverStop) due else due.ifEmpty { order }
@@ -217,6 +222,8 @@ class FailoverChatModel(
                         }
                         .minOf { deadUntilMs[it] }
                     awaitCooldown(earliest - nowMs())
+                    // Như trên: đã chờ đủ thì mắt xích tới hạn sớm nhất mở lại ngay vòng sau.
+                    links.indices.filter { deadUntilMs[it] in 1..earliest }.forEach { deadUntilMs[it] = 0L }
                 }
                 Aggregate.AllAuth -> throw ModelError.AllKeysDead()
                 Aggregate.AllDaily -> throw ModelError.AllDailyQuotaExhausted()

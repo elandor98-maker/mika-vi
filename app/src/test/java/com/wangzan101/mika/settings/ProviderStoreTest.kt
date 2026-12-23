@@ -1039,9 +1039,9 @@ class ProviderStoreTest {
      * (nhà đó vẫn trong ngân sách của nó) để hoàn thành; nhà hết ngân sách không phục vụ
      * lần nào và không bị ghi một lần gọi ảo nào; các lần gọi của nhà khác vẫn chạy bình thường.
      * Đây là hành vi của chuỗi dự phòng v3: DailyBudgetExceeded được xếp vào diện có thể
-     * chuyển nhà (xem FailoverChatModel — «hết hạn mức» thì sang nhà kế tiếp). Việc «đến
-     * ngân sách thì lần gọi bị từ chối» vẫn được giữ nguyên ở trường hợp không còn nhà dự
-     * phòng (xem dailyBudgetRejectsWhenNoFailoverProviderRemains).
+     * chuyển nhà (xem FailoverChatModel — «hết hạn mức» thì sang nhà kế tiếp). Không còn nhà
+     * dự phòng thì nhiệm vụ được giữ chờ lượt mở lại, không bị từ chối dừng việc
+     * (xem dailyBudgetWaitsForResetWhenNoFailoverProviderRemains).
      */
     @Test fun dailyBudgetRejectsOnlyItsOwnProviderWithoutAffectingOtherCalls() = runTest {
         val used = mutableMapOf<String, Long>()
@@ -1068,29 +1068,32 @@ class ProviderStoreTest {
         assertEquals(listOf(available.id, available.id), seen.map { it.providerId })
     }
 
-    /** Không còn nhà dự phòng: hết ngân sách thì lần gọi bị từ chối đúng như báo, không ghi gọi ảo. */
-    @Test fun dailyBudgetRejectsWhenNoFailoverProviderRemains() = runTest {
+    /**
+     * Không còn nhà dự phòng: hết ngân sách ngày thì KHÔNG ném lỗi dừng tác vụ chờ bấm tay —
+     * nhiệm vụ giữ tại chỗ chờ lượt mở lại (anh chốt 23/12/2026), lượt mở là tự chạy tiếp,
+     * và chỉ lần gọi thật thành công mới được ghi usage.
+     */
+    @Test fun dailyBudgetWaitsForResetWhenNoFailoverProviderRemains() = runTest {
         val used = mutableMapOf<String, Long>()
         val seen = mutableListOf<UsageSource>()
+        var waits = 0
+        lateinit var limitedId: String
         val s = ProviderStore(
             tmp.root, AesGcmKeyCipher { key }, dailyUsage = { used[it] ?: 0 },
             usage = { source, _ -> seen += source },
+            // Lượt ngày mở lại trong lúc chờ: ngân sách đã dùng về 0.
+            neverStopDelayer = { waits++; used[limitedId] = 0 },
             modelFactory = { cfg, _, _, _ -> FakeModel(cfg.capabilities) },
         )
         val limited = connected(s, name = "Limited")
+        limitedId = limited.id
         s.use(ModelRole.Main, limited.id, "m1", none)
         assertTrue(s.setDailyTokenBudget(limited.id, 10_000))
         used[limited.id] = 10_000
 
-        try {
-            s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
-            fail("达到每日预算的服务商应停止下一次请求")
-        } catch (e: ModelError.DailyBudgetExceeded) {
-            assertEquals("Limited", e.providerName)
-            assertEquals(10_000L, e.limit)
-            assertEquals(10_000L, e.used)
-        }
-        assertTrue("拒绝时不记一笔不存在的调用", seen.isEmpty())
+        s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
+        assertEquals(1, waits)
+        assertEquals(listOf(limited.id), seen.map { it.providerId })
     }
 
     // ---------- Nhiều key cho một nhà (v3.3: ô dán key + xoay vòng) ----------

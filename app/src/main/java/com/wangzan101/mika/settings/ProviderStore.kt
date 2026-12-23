@@ -1013,6 +1013,9 @@ class ProviderStore(
                 if (waitMs >= FailoverChatModel.WAIT_NOTE_MIN_MS) _chainWaitNote.value = AgentLoop.RETRY_WAIT_NOTE
                 onChainWaiting?.invoke(session.id, true)
             } else { _ -> },
+            // Một chỗ chờ duy nhất cho cả chuỗi (cooldown trong chuỗi + chờ key mới ở lớp bọc):
+            // máy thật là delay thật, test thay bằng đồng hồ giả qua neverStopDelayer.
+            delayer = neverStopDelayer,
         )
     }
 
