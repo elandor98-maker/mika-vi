@@ -59,6 +59,7 @@ fun keyErrorKind(e: ModelError): String = when (e) {
     is ModelError.ModelNotAvailable -> "ModelNotAvailable"
     is ModelError.ContextTooLong -> "ContextTooLong"
     is ModelError.Server -> "Server"
+    is ModelError.Upstream -> "Upstream"
     is ModelError.Network -> "Network"
     is ModelError.StreamCut -> "StreamCut"
     else -> "Other"
@@ -160,7 +161,7 @@ enum class FailureClass { Temporary, AuthDead, DailyUsed, OtherPermanent }
 
 /** Ánh xạ thuần một lỗi mô hình → [FailureClass]. Chỉ các lỗi đáng chuyển nhà mới tới được bước phân loại này. */
 fun failureClassOf(e: ModelError): FailureClass = when (e) {
-    is ModelError.RateLimited, is ModelError.Network, is ModelError.StreamCut, is ModelError.Server -> FailureClass.Temporary
+    is ModelError.RateLimited, is ModelError.Network, is ModelError.StreamCut, is ModelError.Server, is ModelError.Upstream -> FailureClass.Temporary
     is ModelError.Auth, is ModelError.SignInExpired -> FailureClass.AuthDead
     is ModelError.QuotaExceeded, is ModelError.DailyBudgetExceeded, is ModelError.ChatGptLimitReached -> FailureClass.DailyUsed
     else -> FailureClass.OtherPermanent

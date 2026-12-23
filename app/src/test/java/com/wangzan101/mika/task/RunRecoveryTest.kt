@@ -222,13 +222,15 @@ class RunRecoveryTest {
         assertEquals(listOf("interrupted:p"), rig.channel.sent.map { it.id })
     }
 
-    // Qua tran tu noi thi bao cung, khong vong lap vo han
-    @Test fun resumeAttemptCapFallsBackToNotice() = runTest(UnconfinedTestDispatcher()) {
+    // Anh chot 23/12/2026: KHONG tran so lan tu noi — rot phien bao nhieu lan cung tu noi tiep
+    // tu checkpoint toi khi hoan thanh, khong dung cho bam Tiep tuc/Bat dau lai.
+    @Test fun resumeHasNoAttemptCap() = runTest(UnconfinedTestDispatcher()) {
         val resumed = mutableListOf<String>()
         val rig = Rig(this, resume = { run, _ -> resumed += run.id.value; true })
-        rig.store.save(run("x").copy(resumeAttempts = RunRecovery.MAX_RESUME_ATTEMPTS))
+        rig.store.save(run("x").copy(resumeAttempts = 999))
         rig.recovery.recover()
-        assertTrue(resumed.isEmpty())
-        assertEquals(listOf("interrupted:x"), rig.channel.sent.map { it.id })
+        assertEquals(listOf("x"), resumed)
+        assertEquals(RunPhase.Ended, rig.store.get(RunId("x"))?.phase)
+        assertTrue(rig.channel.sent.isEmpty())
     }
 }

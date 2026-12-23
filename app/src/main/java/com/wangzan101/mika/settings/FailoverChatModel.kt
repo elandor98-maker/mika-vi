@@ -331,10 +331,78 @@ class FailoverChatModel(
 /** Lỗi "nhà này đang không dùng được" — nhà kế tiếp trong chuỗi có thể cứu được. */
 private fun ModelError.isFailoverWorthy(): Boolean = when (this) {
     is ModelError.QuotaExceeded, is ModelError.RateLimited, is ModelError.DailyBudgetExceeded,
-    is ModelError.ChatGptLimitReached, is ModelError.Network, is ModelError.StreamCut,
+    is ModelError.ChatGptLimitReached, is ModelError.Network, is ModelError.StreamCut, is ModelError.Upstream,
     is ModelError.Auth, is ModelError.SignInExpired, is ModelError.ModelNotFound,
     is ModelError.ModelNotAvailable, is ModelError.ToolsUnsupported,
     is ModelError.ReasoningEffortRejected, is ModelError.ContextTooLong -> true
     is ModelError.Server -> status == 429 || status >= 500
     else -> false
+}
+
+/**
+ * Phòng AI (anh chốt 23/12/2026): lớp bọc ngoài chuỗi mô hình CHÍNH. Lỗi tạm thời chuỗi đã tự
+ * vòng lại vô hạn bên trong ([FailoverChatModel] neverStop); còn hai lỗi cứng không tự sửa được
+ * — mọi key đều chết vì xác thực ([ModelError.AllKeysDead]) hoặc mọi key còn lại đều hết lượt
+ * ngày ([ModelError.AllDailyQuotaExhausted]) — thì KHÔNG ném ra làm chết tác vụ và KHÔNG chờ
+ * người dùng bấm Tiếp tục/Bắt đầu lại: nhiệm vụ được giữ nguyên tại chỗ (checkpoint trong vòng
+ * lặp còn nguyên), chờ [waitMs] rồi DỰNG LẠI chuỗi từ cấu hình/key mới nhất ([build]) và thử
+ * tiếp, vô hạn, tới khi có key sống/lượt mở lại hoặc người dùng hủy tác vụ (hủy coroutine đi
+ * xuyên qua lớp này như thường). Dựng lại mỗi vòng là điểm mấu chốt: key mới dán vào trong lúc
+ * chờ được chuỗi mới nhặt ngay, không phải chờ khởi động lại app.
+ * Streaming an toàn: hai lỗi trên chỉ ném ra khi chưa mắt xích nào phát chữ (đã phát chữ mà đứt
+ * thì chuỗi ném lỗi gốc, không ném hai lỗi này), nên thử lại không in trùng câu trả lời.
+ */
+class NeverStopChatModel(
+    private val build: () -> ChatModel?,
+    private val waitMs: Long = DEFAULT_WAIT_MS,
+    private val onWait: (Long) -> Unit = {},
+    private val delayer: suspend (Long) -> Unit = { delay(it) },
+) : StreamingChatModel {
+    // Dựng chuỗi đầu tiên ngay khi bọc (như hành vi modelFor cũ: mắt xích được dựng tại chỗ),
+    // các vòng chờ key mới mới dựng lại.
+    @Volatile private var current: ChatModel? = runCatching { build() }.getOrNull()
+
+    private fun chain(): ChatModel = build() ?: throw ModelError.AllKeysDead()
+
+    override val capabilities: Capabilities get() = (current ?: chain().also { current = it }).capabilities
+    override val name: String get() = (current ?: chain().also { current = it }).name
+
+    override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply =
+        loop { it.complete(system, messages, tools) }
+
+    override suspend fun completeStreaming(
+        system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit,
+    ): ModelReply = loop { model ->
+        if (model is StreamingChatModel) model.completeStreaming(system, messages, tools, onText)
+        else model.complete(system, messages, tools).also { reply ->
+            reply.parts.filterIsInstance<Part.Text>().joinToString("") { it.text }
+                .takeIf { it.isNotEmpty() }?.let(onText)
+        }
+    }
+
+    private suspend fun loop(call: suspend (ChatModel) -> ModelReply): ModelReply {
+        while (true) {
+            try {
+                val model = current ?: chain().also { current = it }
+                return call(model)
+            } catch (e: ModelError.AllKeysDead) {
+                current = null
+                awaitNewKey()
+            } catch (e: ModelError.AllDailyQuotaExhausted) {
+                current = null
+                awaitNewKey()
+            }
+        }
+    }
+
+    /** Chờ key mới/lượt mở lại: báo ra giao diện là đang chờ (không phải treo), hủy tác vụ cắt ngay tại đây. */
+    private suspend fun awaitNewKey() {
+        onWait(waitMs)
+        delayer(waitMs)
+    }
+
+    companion object {
+        /** Nhịp kiểm lại key/lượt: đủ nhanh để key mới dán vào chạy tiếp trong ~1 phút, không gõ trạm liên tục. */
+        const val DEFAULT_WAIT_MS = 60_000L
+    }
 }

@@ -41,6 +41,22 @@ class ModelHttpTest {
         assertFalse(ModelHttp.says413RateLimit(""))
     }
 
+    /** Trạm gói "Upstream request failed" trong HTTP 4xx: phải hiểu là lỗi thượng nguồn tạm thời
+     *  (Upstream) để tự thử lại/xoay key, không rơi xuống BadResponse/Auth làm chết tác vụ. */
+    @Test fun upstreamFailureIn4xxIsTransientUpstreamError() {
+        val body = """{"error":{"message":"Upstream request failed","type":"upstream_error"}}"""
+        for (status in listOf(400, 403, 404, 502)) {
+            val e = ModelHttp.openAiError(status, null, body, "m")
+            assertTrue("HTTP $status phải là Upstream, không phải $e", e is ModelError.Upstream)
+            assertEquals(status, (e as ModelError.Upstream).status)
+        }
+        val g = ModelHttp.geminiError(400, null, body, "gemini-x")
+        assertTrue(g is ModelError.Upstream)
+        // Không nhắc upstream thì ánh xạ cũ giữ nguyên.
+        assertTrue(ModelHttp.openAiError(401, null, "{}", "m") is ModelError.Auth)
+        assertTrue(ModelHttp.openAiError(400, null, """{"error":{"message":"invalid request"}}""", "m") is ModelError.BadResponse)
+    }
+
     /** Phía Gemini: 413 vốn đã là ContextTooLong từ trước, giữ nguyên. */
     @Test fun gemini413StaysContextTooLong() {
         val e = ModelHttp.geminiError(413, null, """{"error":{"code":413,"message":"Request payload size exceeds the limit"}}""", "gemini-x")

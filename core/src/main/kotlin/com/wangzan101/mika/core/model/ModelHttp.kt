@@ -21,9 +21,26 @@ object ModelHttp {
     suspend fun send(http: OkHttpClient, request: Request): Reply =
         HttpSupport.execute(http, request).let { Reply(it.status, it.retryAfter, it.body) }
 
+    /**
+     * Trạm trung gian tự nói lỗi nằm ở phía thượng nguồn của nó ("Upstream request failed" và các
+     * biến thể), bất kể mã HTTP trạm gói kèm là 4xx hay 5xx: lỗi tạm thời, phải tự thử lại/xoay
+     * key chứ không được rơi xuống BadResponse/Auth làm chết tác vụ. Chỉ nhận khi thân lỗi nhắc
+     * "upstream" kèm một từ chỉ hỏng hóc, tránh khớp nhầm nội dung thường.
+     */
+    fun upstreamFailure(status: Int, body: String): ModelError.Upstream? {
+        if (status < 400) return null
+        val lower = body.lowercase()
+        if ("upstream" !in lower) return null
+        val broken = listOf(
+            "failed", "failure", "error", "unavailable", "timeout", "timed out", "overload",
+            "connection", "closed", "reset", "unreachable", "not responding", "bad gateway",
+        ).any { it in lower }
+        return if (broken) ModelError.Upstream(status, ModelAccessErrors.detail(body)) else null
+    }
+
     /** OpenAI 兼容接口(对话、转写同一套)的错误映射。[model] 是请求的模型名。 */
     fun openAiError(status: Int, retryAfter: String?, body: String, model: String): ModelError =
-        ModelAccessErrors.of(status, body, model) ?: reasoningEffortRejected(status, body) ?: when {
+        upstreamFailure(status, body) ?: ModelAccessErrors.of(status, body, model) ?: reasoningEffortRejected(status, body) ?: when {
             status == 401 -> ModelError.Auth()
             status == 402 || body.contains("insufficient_quota") -> ModelError.QuotaExceeded()
             status == 429 -> ModelError.RateLimited(HttpSupport.retryAfterMs(retryAfter))
@@ -89,6 +106,7 @@ object ModelHttp {
         val st = (err?.get("status") as? JsonPrimitive)?.contentOrNull.orEmpty()
         val msg = (err?.get("message") as? JsonPrimitive)?.contentOrNull ?: body
         val lower = msg.lowercase()
+        upstreamFailure(status, body)?.let { return it }
         ModelAccessErrors.of(status, body, model)?.let { return it }
         return when {
             status == 401 || status == 403 -> ModelError.Auth()

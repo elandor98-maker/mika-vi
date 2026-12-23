@@ -1264,7 +1264,9 @@ private fun StatusCard(
                 Text(stringResource(R.string.chat_not_done), style = MikaType.BodyStrong, color = MikaTheme.colors.ink)
             }
             Text(status.reason, Modifier.padding(top = 4.dp), style = CardBody, color = MikaTheme.colors.ink2)
-            RecoveryActions(runId, recover)
+            // Không nút Tiếp tục/Bắt đầu lại ở trạng thái Chưa hoàn thành (anh chốt 23/12/2026):
+            // lỗi trạm/rớt phiên/hết key tự thử lại, tự nối checkpoint, giữ hàng đợi chờ key mới —
+            // không còn trạng thái đứng chờ anh bấm. Chỉ khi anh tự hủy (Cancelled) mới còn nút nối.
         }
         // 停止后补上的交代当作这一轮的回答,排在「已停止」下面;还在写时一行小字
         is ExchangeStatus.Cancelled -> Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {

@@ -53,8 +53,9 @@ class RunRecovery(
      * làm tiếp tới khi hoàn thành, không chỉ báo đứt. Callback nhận run gốc + tóm tắt checkpoint,
      * xếp lại vào hàng đợi bền và trả true nếu đã xếp được. null = hành vi cũ (chỉ báo gián đoạn).
      * Chỉ nối khi pha gốc là đang chạy thật (Queued/Preparing/Running/Finishing) — Paused/WaitingUser/
-     * Parked là anh đang giữ/chờ anh, tuyệt đối không tự cướp. Trần [MAX_RESUME_ATTEMPTS] lần nối,
-     * quá trần mới báo cảnh báo cứng cho anh.
+     * Parked là anh đang giữ/chờ anh, tuyệt đối không tự cướp. KHÔNG trần số lần nối (anh chốt
+     * 23/12/2026): rớt phiên bao nhiêu lần cũng tự nối tiếp từ checkpoint tới khi hoàn thành,
+     * chỉ dừng khi anh hủy; [StoredRun.resumeAttempts] chỉ còn là số đếm để ghi nhận.
      */
     private val resume: ((StoredRun, String?) -> Boolean)? = null,
 ) {
@@ -148,10 +149,10 @@ class RunRecovery(
         }
     }
 
-    /** Tự nối nhiệm vụ đứt giữa chừng; false = không nối được (chưa bật, anh đang giữ, quá trần, xếp hàng lỗi) → báo như cũ. */
+    /** Tự nối nhiệm vụ đứt giữa chừng, vô hạn lần; false = không nối được (chưa bật, anh đang giữ, việc hẹn giờ, xếp hàng lỗi) → báo như cũ. */
     private suspend fun tryResume(run: StoredRun): Boolean {
         val enqueue = resume ?: return false
-        if (run.resumeAttempts >= MAX_RESUME_ATTEMPTS || run.triggerWindowKey != null) return false
+        if (run.triggerWindowKey != null) return false
         if (run.interruptedFrom !in RESUMABLE_PHASES) return false
         val summary = interruptedSummary(run, run.userText ?: run.goal)
         return runCatching { enqueue(run, summary) }.getOrDefault(false)
@@ -159,8 +160,6 @@ class RunRecovery(
 
     companion object {
         const val RECOVERY_SUMMARY_CHARS = 2_400
-        /** Trần tự nối một nhiệm vụ: rớt tới lần này vẫn không xong thì báo cứng, không vòng lặp vô hạn. */
-        const val MAX_RESUME_ATTEMPTS = 20
         private val RESUMABLE_PHASES = setOf("Queued", "Preparing", "Running", "Finishing")
     }
 }

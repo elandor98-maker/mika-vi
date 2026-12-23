@@ -220,6 +220,22 @@ class LoopPoliciesTest {
     @Test fun retryAfterIsHonouredAndCapped() {
         assertEquals(5000L, fixed.delayFor(ModelError.RateLimited(5000), 0))
         assertEquals(120_000L, fixed.delayFor(ModelError.RateLimited(600_000), 0))
-        assertNull(fixed.delayFor(ModelError.RateLimited(5000), 8))
+    }
+
+    // Anh chốt 23/12/2026: mặc định KHÔNG trần lần/giờ — lỗi tạm thời tự thử lại vô hạn tới khi xong.
+    @Test fun defaultRetryIsUnlimitedInCountAndWaitTime() {
+        assertTrue(fixed.delayFor(ModelError.Network(), 100_000) != null)
+        assertTrue(fixed.delayFor(ModelError.Server(503), 100_000, waitedInTaskMs = 1_000_000_000_000L) != null)
+        assertTrue(fixed.delayFor(ModelError.RateLimited(5000), 100_000, waitedInTaskMs = 1_000_000_000_000L) != null)
+        // Trần chỉ còn khi truyền tường minh (mô hình nhẹ dùng NONE).
+        assertNull(RetryPolicy.NONE.delayFor(ModelError.Network(), 0))
+    }
+
+    // Trạm gói lỗi thượng nguồn trong HTTP 4xx vẫn là lỗi tạm thời: tự thử lại, không chết tác vụ.
+    @Test fun upstreamFailureIsTransientAndRetried() {
+        val e = ModelError.Upstream(400, "Upstream request failed")
+        assertTrue(RetryPolicy.transient(e))
+        assertEquals(2000L, fixed.delayFor(e, 0))
+        assertEquals("upstream_400", RetryPolicy.label(e))
     }
 }

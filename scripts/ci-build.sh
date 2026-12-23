@@ -61,10 +61,10 @@ chmod +x gradlew
 # Test hong -> ghi nhan BUILD_RC, BO QUA buoc dong goi; muc 5 van phat hanh
 # release THAT BAI kem log nhu thuong. Luu y: --tests chi loc luc CHAY, toan bo
 # ma nguon test van duoc bien dich.
-./gradlew :core:test --tests "com.wangzan101.mika.core.model.ClientHeadersTest" --tests "com.wangzan101.mika.core.model.ResponsesModelTest" --tests "com.wangzan101.mika.core.model.ModelHttpTest" --tests "com.wangzan101.mika.core.model.GeminiModelTest" --tests "com.wangzan101.mika.core.model.ModelCatalogTest" --tests "com.wangzan101.mika.core.agent.QuickChatTest" --tests "com.wangzan101.mika.core.agent.RetryWaitNoteTest" --tests "com.wangzan101.mika.core.model.OpenAiCompatModelTest" --console=plain 2>&1 | tee build-log.txt
+./gradlew :core:test --tests "com.wangzan101.mika.core.model.ClientHeadersTest" --tests "com.wangzan101.mika.core.model.ResponsesModelTest" --tests "com.wangzan101.mika.core.model.ModelHttpTest" --tests "com.wangzan101.mika.core.model.GeminiModelTest" --tests "com.wangzan101.mika.core.model.ModelCatalogTest" --tests "com.wangzan101.mika.core.agent.QuickChatTest" --tests "com.wangzan101.mika.core.agent.RetryWaitNoteTest" --tests "com.wangzan101.mika.core.agent.LoopPoliciesTest" --tests "com.wangzan101.mika.core.model.OpenAiCompatModelTest" --console=plain 2>&1 | tee build-log.txt
 TEST_RC=${PIPESTATUS[0]}
 if [ "$TEST_RC" = 0 ]; then
-  ./gradlew :app:testPerfUnitTest --tests "com.wangzan101.mika.settings.ProviderPresetsTest" --tests "com.wangzan101.mika.settings.ProviderStoreTest" --tests "com.wangzan101.mika.settings.PasteKeyTest" --tests "com.wangzan101.mika.settings.ModelOptionsTest" --tests "com.wangzan101.mika.memory.SeedPackTest" --console=plain 2>&1 | tee -a build-log.txt
+  ./gradlew :app:testPerfUnitTest --tests "com.wangzan101.mika.settings.ProviderPresetsTest" --tests "com.wangzan101.mika.settings.ProviderStoreTest" --tests "com.wangzan101.mika.settings.PasteKeyTest" --tests "com.wangzan101.mika.settings.ModelOptionsTest" --tests "com.wangzan101.mika.memory.SeedPackTest" --tests "com.wangzan101.mika.task.RunRecoveryTest" --tests "com.wangzan101.mika.settings.ReasoningSettingsTest" --console=plain 2>&1 | tee -a build-log.txt
   TEST_RC=${PIPESTATUS[0]}
 fi
 if [ "$TEST_RC" != 0 ]; then

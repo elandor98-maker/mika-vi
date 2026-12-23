@@ -55,6 +55,14 @@ sealed class ModelError(message: String, cause: Throwable? = null) : Exception(m
      */
     class StreamCut : ModelError("Câu trả lời chưa truyền xong thì kết nối đã bị ngắt")
     class Server(val status: Int) : ModelError("Dịch vụ mô hình gặp lỗi (HTTP $status)")
+    /**
+     * Trạm trung gian báo lỗi phía thượng nguồn của nó (nguyên văn kiểu "Upstream request failed"),
+     * kể cả khi trạm gói lỗi đó trong HTTP 4xx. Đây là lỗi TẠM THỜI của trạm/thượng nguồn, không phải
+     * key sai hay yêu cầu sai: tự thử lại + xoay key/nhóm khác, không dừng chờ người dùng.
+     * [status] là mã HTTP trạm trả, [detail] là nguyên văn đã cắt ngắn.
+     */
+    class Upstream(val status: Int, val detail: String = "") :
+        ModelError("Trạm báo lỗi phía thượng nguồn (HTTP $status), đang tự thử lại")
     class ContentRefused : ModelError("Mô hình từ chối xử lý nội dung này")
     /** 服务端明确拒绝思考强度参数:保留服务端原话,引导改档位,不能误报成地址或接口错误。 */
     class ReasoningEffortRejected(val detail: String) : ModelError("Mô hình không chấp nhận mức độ suy nghĩ đã chọn")

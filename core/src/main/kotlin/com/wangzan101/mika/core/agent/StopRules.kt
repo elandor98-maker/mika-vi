@@ -63,9 +63,9 @@ internal object StopRules {
 
 internal fun userReason(e: ModelError): String = when (e) {
     is ModelError.Auth -> "Dịch vụ mô hình đã từ chối yêu cầu: API Key không hợp lệ hoặc không có quyền. Hãy kiểm tra trong Cài đặt xem API Key đã điền đúng chưa và có quyền dùng mô hình này không."
-    is ModelError.AllKeysDead -> "Tất cả các key đã lưu đều bị nhà cung cấp từ chối (lỗi xác thực — key đã chết hoặc bị thu hồi). Hãy dán key mới trong Cài đặt › Mô hình rồi thử lại."
+    is ModelError.AllKeysDead -> "Tất cả các key đã lưu đều bị nhà cung cấp từ chối (lỗi xác thực — key đã chết hoặc bị thu hồi). Nhiệm vụ vẫn được giữ trong hàng đợi: dán key mới trong Cài đặt › Mô hình là tự chạy tiếp, không cần bấm Tiếp tục/Bắt đầu lại."
     is ModelError.QuotaExceeded -> "Hạn mức của tài khoản mô hình đã dùng hết, hãy kiểm tra số dư hoặc gói dịch vụ của tài khoản nhà cung cấp."
-    is ModelError.AllDailyQuotaExhausted -> "Tất cả các key đều đã hết lượt miễn phí của hôm nay. Lượt sẽ mở lại vào khoảng 15:00 (giờ reset của nhà cung cấp); hãy thử lại sau giờ đó, hoặc dán thêm key của tài khoản khác trong Cài đặt › Mô hình."
+    is ModelError.AllDailyQuotaExhausted -> "Tất cả các key đều đã hết lượt miễn phí của hôm nay. Nhiệm vụ vẫn được giữ trong hàng đợi và tự chạy tiếp khi lượt mở lại (khoảng 15:00) hoặc khi có key mới, không cần bấm Tiếp tục/Bắt đầu lại."
     is ModelError.TaskBudgetExceeded -> "Đã đạt giới hạn ngân sách ${e.limit} Token của tác vụ này, tác vụ chưa hoàn thành."
     is ModelError.DailyBudgetExceeded ->
         "Nhà cung cấp 「${e.providerName}」 đã đạt giới hạn ngân sách ${e.limit} Token của hôm nay, tác vụ chưa hoàn thành. Sẽ tự động khôi phục sau khi qua ngày mới theo giờ trên máy."
@@ -97,6 +97,7 @@ internal fun userReason(e: ModelError): String = when (e) {
         ProxyFailure.AuthFailed -> "Proxy mạng đã từ chối tài khoản hoặc mật khẩu (HTTP 407). Hãy kiểm tra tên người dùng và mật khẩu trong địa chỉ proxy tại Cài đặt › Proxy mạng."
     }
     is ModelError.Server -> "Dịch vụ mô hình gặp lỗi (HTTP ${e.status}), hãy thử lại sau."
+    is ModelError.Upstream -> "Trạm báo lỗi phía thượng nguồn của nó (HTTP ${e.status}${if (e.detail.isEmpty()) "" else ": ${quoted(e.detail)}"}). Đây là lỗi tạm thời của trạm; nhiệm vụ tự thử lại và xoay key/nhóm khác tới khi xong, không cần bấm gì."
     is ModelError.StreamCut ->
         "Câu trả lời của mô hình chưa truyền xong thì kết nối đã bị ngắt ở phía nguồn, thử lại vẫn vậy. Nguyên nhân thường gặp là mạng không ổn định, hoặc thời gian chờ nhàn rỗi của dịch vụ trung gian, cổng kết nối quá ngắn (dễ gặp khi mô hình suy nghĩ lâu). Hãy thử lại sau."
     is ModelError.BadResponse -> "${e.message}. Hãy kiểm tra Base URL và loại giao diện có khớp nhau không."

@@ -1408,9 +1408,11 @@ class ProviderStoreTest {
                 else -> null
             }
         }
+        var onKeyWait: () -> Unit = {}
         val s = ProviderStore(
             tmp.root, AesGcmKeyCipher { key }, userAgent = "Mika/1.2.3",
             modelLister = { _, _, _, _ -> ModelListResult.Ok(listOf(ListedModel("m1"))) },
+            neverStopDelayer = { onKeyWait() },
             modelFactory = { cfg, apiKey, _, _ ->
                 object : ChatModel {
                     override val capabilities: Capabilities = cfg.capabilities
@@ -1435,17 +1437,16 @@ class ProviderStoreTest {
         s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
         assertEquals(listOf("k2"), attempts)
 
-        // Cả hai key đều chết: chuỗi dừng ngay bằng tín hiệu «tất cả key đều chết», không thử key nào nữa
+        // Cả hai key đều chết: KHÔNG dừng chờ bấm — nhiệm vụ giữ tại chỗ chờ key mới; anh dán
+        // key k3 trong lúc chờ là chuỗi dựng lại nhặt ngay k3 chạy tiếp (anh chốt 23/12/2026).
         attempts.clear()
-        generateError = { ModelError.Auth() }
+        generateError = { key -> if (key == "k3") null else ModelError.Auth() }
         s.checkAllKeys()
-        try {
-            s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
-            fail("mọi key đều chết thì phải dừng")
-        } catch (e: ModelError.AllKeysDead) {
-            // đúng tín hiệu
-        }
-        assertTrue(attempts.isEmpty())
+        var waits = 0
+        onKeyWait = { waits++; s.appendProviderKey(p.id, "k3") }
+        s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
+        assertEquals(1, waits)
+        assertEquals(listOf("k3"), attempts)
     }
 
     /** v3.6 (mục 2): nhà đã có model cấu hình thì kiểm tra trước phải GỌI THẬT — key «sống giả» (liệt kê qua nhưng gọi bị từ chối quyền) bị ghi chết ngay, không đợi tới lúc chạy việc. */
@@ -1767,62 +1768,98 @@ class ProviderStoreTest {
         assertEquals(120_000L, clock)
     }
 
-    @Test fun allAuthFailureStopsWithAllKeysDeadSignal() = runTest {
+    // Anh chốt 23/12/2026: mọi key chết thì giữ nhiệm vụ chờ key mới, tự chạy tiếp — không
+    // dừng ở trạng thái Chưa hoàn thành chờ bấm Tiếp tục/Bắt đầu lại.
+    @Test fun allAuthFailureWaitsForNewKeyThenResumes() = runTest {
         val attempts = mutableListOf<String?>()
-        val s = ProviderStore(tmp.root, AesGcmKeyCipher { key }, userAgent = "Mika/1.2.3", modelFactory = { cfg, apiKey, _, _ ->
-            object : ChatModel {
-                override val capabilities: Capabilities = cfg.capabilities
-                override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
-                    attempts += apiKey
-                    throw ModelError.Auth()
-                }
-            }
-        })
-        val p = s.connect("P", ProviderConfig.Kind.OpenAiCompat, "https://p.test/v1", "k1", listOf(ListedModel("m1")))
-        assertEquals(2, s.appendProviderKey(p.id, "k2"))
-        s.use(ModelRole.Main, p.id, "m1", none)
-        try {
-            s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
-            fail("mọi key đều chết thì phải dừng bằng tín hiệu AllKeysDead")
-        } catch (e: ModelError.AllKeysDead) {
-            // đúng tín hiệu: màn hình sẽ nói rõ TẤT CẢ key đều chết, hãy dán key mới
-        }
-        // Mỗi key chỉ bị thử đúng một lần — key chết thì không vòng lại chờ vô ích
-        assertEquals(listOf("k1", "k2"), attempts)
-    }
-
-    @Test fun allDailyQuotaFailureStopsWithAllDailySignal() = runTest {
-        fun storeThrowing(dir: File, errors: Map<String, ModelError>): ProviderStore =
-            ProviderStore(dir, AesGcmKeyCipher { key }, userAgent = "Mika/1.2.3", modelFactory = { cfg, apiKey, _, _ ->
+        var waits = 0
+        lateinit var s: ProviderStore
+        var pid = ""
+        s = ProviderStore(tmp.root, AesGcmKeyCipher { key }, userAgent = "Mika/1.2.3",
+            neverStopDelayer = { waits++; s.appendProviderKey(pid, "k3") },
+            modelFactory = { cfg, apiKey, _, _ ->
                 object : ChatModel {
                     override val capabilities: Capabilities = cfg.capabilities
                     override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
-                        throw errors.getValue(apiKey!!)
+                        attempts += apiKey
+                        if (apiKey != "k3") throw ModelError.Auth()
+                        return ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
                     }
                 }
             })
+        val p = s.connect("P", ProviderConfig.Kind.OpenAiCompat, "https://p.test/v1", "k1", listOf(ListedModel("m1")))
+        pid = p.id
+        assertEquals(2, s.appendProviderKey(p.id, "k2"))
+        s.use(ModelRole.Main, p.id, "m1", none)
+        s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
+        // Vòng đầu thử k1, k2 đều chết -> chờ đúng 1 nhịp -> key mới k3 được nhặt chạy tiếp.
+        assertEquals(listOf("k1", "k2", "k3"), attempts)
+        assertEquals(1, waits)
+    }
+
+    // Hết lượt ngày ở mọi key cũng vậy: giữ nhiệm vụ chờ, key mới dán vào là tự chạy tiếp.
+    @Test fun allDailyQuotaFailureWaitsForNewKeyThenResumes() = runTest {
+        fun storeThrowing(dir: File, errors: Map<String, ModelError>, onWait: (ProviderStore, String) -> Unit): Pair<ProviderStore, () -> Int> {
+            var waits = 0
+            lateinit var s: ProviderStore
+            var pid = ""
+            s = ProviderStore(dir, AesGcmKeyCipher { key }, userAgent = "Mika/1.2.3",
+                neverStopDelayer = { waits++; onWait(s, pid) },
+                modelFactory = { cfg, apiKey, _, _ ->
+                    object : ChatModel {
+                        override val capabilities: Capabilities = cfg.capabilities
+                        override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+                            errors[apiKey]?.let { throw it }
+                            return ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
+                        }
+                    }
+                })
+            val p = s.connect("P", ProviderConfig.Kind.OpenAiCompat, "https://p.test/v1", "k1", listOf(ListedModel("m1")))
+            pid = p.id
+            assertEquals(2, s.appendProviderKey(p.id, "k2"))
+            s.use(ModelRole.Main, p.id, "m1", none)
+            return s to { waits }
+        }
+        val appendK3: (ProviderStore, String) -> Unit = { st, pid -> st.appendProviderKey(pid, "k3") }
         // Cả hai key đều hết lượt ngày của nhà cung cấp
-        val s1 = storeThrowing(tmp.newFolder("a"), mapOf("k1" to ModelError.QuotaExceeded(), "k2" to ModelError.QuotaExceeded()))
-        val p1 = s1.connect("P", ProviderConfig.Kind.OpenAiCompat, "https://p.test/v1", "k1", listOf(ListedModel("m1")))
-        assertEquals(2, s1.appendProviderKey(p1.id, "k2"))
-        s1.use(ModelRole.Main, p1.id, "m1", none)
-        try {
-            s1.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
-            fail("hết sạch lượt ngày thì phải dừng")
-        } catch (e: ModelError.AllDailyQuotaExhausted) {
-            // đúng tín hiệu: màn hình sẽ nói rõ hết lượt hôm nay và giờ mở lại ~15:00
-        }
-        // Một key chết + key còn lại hết lượt ngày: vẫn dừng bằng tín hiệu hết lượt (key chết không tính vào vế còn lại)
-        val s2 = storeThrowing(tmp.newFolder("b"), mapOf("k1" to ModelError.Auth(), "k2" to ModelError.QuotaExceeded()))
-        val p2 = s2.connect("P", ProviderConfig.Kind.OpenAiCompat, "https://p.test/v1", "k1", listOf(ListedModel("m1")))
-        assertEquals(2, s2.appendProviderKey(p2.id, "k2"))
-        s2.use(ModelRole.Main, p2.id, "m1", none)
-        try {
-            s2.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
-            fail("key còn lại hết lượt ngày thì phải dừng bằng tín hiệu hết lượt")
-        } catch (e: ModelError.AllDailyQuotaExhausted) {
-            // đúng tín hiệu
-        }
+        val (s1, waits1) = storeThrowing(tmp.newFolder("a"),
+            mapOf("k1" to ModelError.QuotaExceeded(), "k2" to ModelError.QuotaExceeded()), appendK3)
+        s1.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
+        assertEquals(1, waits1())
+        // Một key chết + key còn lại hết lượt ngày: vẫn chờ key mới chứ không dừng.
+        val (s2, waits2) = storeThrowing(tmp.newFolder("b"),
+            mapOf("k1" to ModelError.Auth(), "k2" to ModelError.QuotaExceeded()), appendK3)
+        s2.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
+        assertEquals(1, waits2())
+    }
+
+    // Trạm chập lỗi thượng nguồn (kể cả gói trong 4xx): tự xoay sang key kế tiếp và suy luận
+    // LUÔN giữ Cao/high — tuyệt đối không hạ Trung/Thấp (anh chốt 23/12/2026).
+    @Test fun upstreamErrorRotatesKeyAndNeverDowngradesReasoning() = runTest {
+        val attempts = mutableListOf<String?>()
+        val efforts = mutableListOf<String?>()
+        val s = ProviderStore(tmp.root, AesGcmKeyCipher { key }, userAgent = "Mika/1.2.3",
+            modelFactory = { cfg, apiKey, _, setup ->
+                efforts += setup.reasoningEffort
+                object : ChatModel {
+                    override val capabilities: Capabilities = cfg.capabilities
+                    override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+                        attempts += apiKey
+                        if (apiKey == "k1") throw ModelError.Upstream(400, "Upstream request failed")
+                        return ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
+                    }
+                }
+            })
+        val listed = listOf(ListedModel("m1", reasoningEfforts = listOf("low", "medium", "high")))
+        val p = s.connect("P", ProviderConfig.Kind.OpenAiCompat, "https://p.test/v1", "k1", listed)
+        assertEquals(2, s.appendProviderKey(p.id, "k2"))
+        s.use(ModelRole.Main, p.id, "m1", none)
+        assertTrue(s.setReasoningEffort(ModelRole.Main, "high"))
+        attempts.clear(); efforts.clear()
+        s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
+        assertEquals(listOf("k1", "k2"), attempts)
+        // Đúng 2 mắt xích (2 key) và cả hai đều Cao: không mắt xích Trung/Thấp nào được dựng.
+        assertEquals(listOf("high", "high"), efforts)
     }
 
     private class FakeModel(override val capabilities: Capabilities) : ChatModel {

@@ -145,7 +145,8 @@ class AnthropicModel(
             .build()
     }
 
-    private fun mapError(status: Int, retryAfter: String?, body: String): ModelError = ModelAccessErrors.of(status, body, model) ?: when {
+    private fun mapError(status: Int, retryAfter: String?, body: String): ModelError =
+        ModelHttp.upstreamFailure(status, body) ?: ModelAccessErrors.of(status, body, model) ?: when {
         status == 401 || status == 403 -> ModelError.Auth()
         status == 402 || body.contains("credit balance is too low") -> ModelError.QuotaExceeded()
         status == 429 -> ModelError.RateLimited(HttpSupport.retryAfterMs(retryAfter))
