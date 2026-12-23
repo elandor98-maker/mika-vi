@@ -406,9 +406,6 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
 
     override fun onCreate() {
         super.onCreate()
-        // Một Chạm gộp vào Phòng AI (anh chốt 23/12/2026): relay điều khiển của Muse
-        // chạy ngay trong app này, công tắc riêng trong Cài đặt › Đi ngân hàng.
-        runCatching { vn.motcham.dieukhien.MotChamInit.init(this) }
         // 上次进程在复制或绑定分享草稿途中退出时留下的临时文件;目录至多保留一份有效草稿。
         runCatching { sharedDrafts.cleanup() }
         // 界面以外的文字(通知、服务、悬浮胶囊)按 App 语言取

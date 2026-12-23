@@ -9,7 +9,25 @@ import com.wangzan101.mika.core.model.ListedModel
  * ——两者都带提示,实际支持情况以服务端为准;其余协议不猜:各模型认的档位和写法不一样,猜错了每次请求都被拒。
  */
 data class ReasoningOptions(val levels: List<String>, val fromProvider: Boolean) {
+    /** Mức cao nhất trong [levels] theo thứ tự sâu dần; mức lạ xếp trên cả max (nhà khai thêm thì đó là trần của họ). */
+    val maxLevel: String? get() = levels.maxByOrNull { LEVEL_RANK[it.lowercase()] ?: (LEVEL_RANK.size + levels.indexOf(it)) }
+
     companion object {
+        private val LEVEL_RANK = listOf("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+            .withIndex().associate { (i, v) -> v to i }
+
+        /**
+         * Suy luận LUÔN max, không hạ (anh chốt 23/12/2026): mức thật gửi đi là mức cao nhất model
+         * này nhận được, bất kể mức đã lưu/chọn trước đó. Chỉ ép khi biết chắc danh sách mức
+         * ([of] khác null — nhà khai, preset khai, hoặc họ Responses có thang chuẩn): Anthropic/
+         * Gemini chưa khai mức thì giữ mức đã lưu, vì đoán "max" gửi bừa bị 400 chết cả chuỗi key.
+         * Model khai không suy luận (levels rỗng) thì không gửi mức nào.
+         */
+        fun forcedMax(config: ProviderConfig, listed: ListedModel?, stored: String?): String? {
+            val options = of(config, listed) ?: return stored
+            return options.maxLevel
+        }
+
         // 列表没说明档位时供手动选择,不声称每个模型都支持;界面会说明,默认始终不指定。
         private val manualLevels = listOf("none", "minimal", "low", "medium", "high", "xhigh", "max")
 

@@ -1835,7 +1835,7 @@ class ProviderStoreTest {
     }
 
     // Trạm chập lỗi thượng nguồn (kể cả gói trong 4xx): tự xoay sang key kế tiếp và suy luận
-    // LUÔN giữ Cao/high — tuyệt đối không hạ Trung/Thấp (anh chốt 23/12/2026).
+    // LUÔN max — tuyệt đối không hạ, kể cả mức đã lưu là Thấp (anh chốt 23/12/2026).
     @Test fun upstreamErrorRotatesKeyAndNeverDowngradesReasoning() = runTest {
         val attempts = mutableListOf<String?>()
         val efforts = mutableListOf<String?>()
@@ -1851,16 +1851,16 @@ class ProviderStoreTest {
                     }
                 }
             })
-        val listed = listOf(ListedModel("m1", reasoningEfforts = listOf("low", "medium", "high")))
+        val listed = listOf(ListedModel("m1", reasoningEfforts = listOf("low", "medium", "high", "xhigh", "max")))
         val p = s.connect("P", ProviderConfig.Kind.OpenAiCompat, "https://p.test/v1", "k1", listed)
         assertEquals(2, s.appendProviderKey(p.id, "k2"))
         s.use(ModelRole.Main, p.id, "m1", none)
-        assertTrue(s.setReasoningEffort(ModelRole.Main, "high"))
+        assertTrue(s.setReasoningEffort(ModelRole.Main, "low"))
         attempts.clear(); efforts.clear()
         s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
         assertEquals(listOf("k1", "k2"), attempts)
-        // Đúng 2 mắt xích (2 key) và cả hai đều Cao: không mắt xích Trung/Thấp nào được dựng.
-        assertEquals(listOf("high", "high"), efforts)
+        // Đúng 2 mắt xích (2 key) và cả hai đều max: không mắt xích mức thấp nào được dựng.
+        assertEquals(listOf("max", "max"), efforts)
     }
 
     private class FakeModel(override val capabilities: Capabilities) : ChatModel {

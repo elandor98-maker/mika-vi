@@ -41,12 +41,6 @@
 
     <!-- 对话页附件可以拍照(走系统相机),声明用到相机、但不是必需:没有相机的设备照常安装。
          有的系统按 APK 特征给应用分类,不声明时 Mika 可能被当成游戏、限制刷新率;这条声明要留着 -->
-    <!-- Một Chạm gộp vào Phòng AI (anh chốt 23/12/2026): relay điều khiển của Muse -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
@@ -318,73 +312,6 @@
         </receiver>
         <receiver android:name=".task.TriggerAlarmReceiver" android:exported="false" />
         <receiver android:name=".teach.TeachReceiver" android:exported="false" />
-
-        <!-- ===== Một Chạm (Muse điều khiển) gộp trong Phòng AI, anh chốt 23/12/2026 ===== -->
-        <activity
-            android:name="vn.motcham.dieukhien.PatternTeachActivity"
-            android:exported="false"
-            android:excludeFromRecents="true" />
-        <activity
-            android:name="vn.motcham.dieukhien.WakeActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTop"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <service
-            android:name="vn.motcham.dieukhien.ConnectionService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Giữ kết nối điều khiển điện thoại từ xa theo yêu cầu của chủ máy" />
-        </service>
-        <service
-            android:name="vn.motcham.dieukhien.ControlAccessibilityService"
-            android:exported="true"
-            android:label="@string/motcham_accessibility_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/motcham_accessibility_service" />
-        </service>
-        <receiver
-            android:name="vn.motcham.dieukhien.InstallResultReceiver"
-            android:enabled="true"
-            android:exported="false" />
-        <provider
-            android:name="vn.motcham.dieukhien.bgdisplay.BgHandoffProvider"
-            android:authorities="com.wangzan101.mika.bgdisplay"
-            android:exported="true"
-            android:multiprocess="false" />
-        <service
-            android:name="vn.motcham.dieukhien.livestream.LiveForegroundService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection|specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Xem trực tiếp màn hình theo yêu cầu của chủ máy" />
-        </service>
-        <activity
-            android:name="vn.motcham.dieukhien.livestream.LiveConsentActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <receiver
-            android:name="vn.motcham.dieukhien.PairingCodeReceiver"
-            android:enabled="true"
-            android:exported="false" />
-        <receiver
-            android:name="vn.motcham.dieukhien.BootReceiver"
-            android:enabled="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
     </application>
 
 </manifest>

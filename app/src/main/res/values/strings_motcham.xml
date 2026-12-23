@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="motcham_accessibility_label">Một Chạm — Muse điều khiển</string>
-    <string name="motcham_accessibility_description">Cho phép Muse đọc màn hình và chạm/gõ thay anh khi anh bật công tắc Một Chạm trong Phòng AI. Tắt công tắc là Muse mất tay điều khiển ngay.</string>
-</resources>

@@ -965,9 +965,9 @@ class ProviderStore(
         // hết hạn mức/bị giới hạn, FailoverChatModel tự chuyển sang KEY KẾ TIẾP CỦA CÙNG NHÀ trước,
         // hết key của nhà đó mới sang nhà kế tiếp; thời gian "bỏ qua" (cooldown) của nó tính theo từng
         // mắt xích = từng key, và nhà chỉ có 1 key thì hành vi y hệt như trước.
-        // Suy luận LUÔN giữ đúng mức anh đã chọn (Cao/high) — tuyệt đối không tự hạ Trung/Thấp
-        // khi trạm chập (anh chốt lại 23/12/2026, thay cơ chế hạ mức cũ): trạm/key sập thì xoay
-        // key/nhóm khác và thử lại vô hạn ở cùng mức suy luận.
+        // Suy luận LUÔN max — tuyệt đối không tự hạ khi trạm chập (anh chốt 23/12/2026, thay cơ
+        // chế hạ mức cũ): trạm/key sập thì xoay key/nhóm khác, thử lại vô hạn ở mức tối đa của
+        // từng model (ép ở buildMetered qua ReasoningOptions.forcedMax).
         val built = chain.flatMap { cfg -> keyLinks(cfg, role, session).map { (m, link) -> Triple(m, link, cfg) } }
         // Kể cả chuỗi chỉ có MỘT mắt xích cũng bọc FailoverChatModel (nó ủy thác thẳng cho mắt xích đó,
         // hành vi gọi y hệt): nhờ vậy trạng thái key — đang chạy key nào, key nào vừa sập — luôn được
@@ -1112,7 +1112,10 @@ class ProviderStore(
             compactionTriggerTokens = settings.triggerTokens,
         ))
         return modelFactory(configured, keyOverride ?: apiKey(cfg.id), listed?.endpoint, ClientSetup(
-            headers(p?.sessionHeader, session, cfg.baseUrl), reasoningEffort = _roles.value.reasoningEffort(role),
+            headers(p?.sessionHeader, session, cfg.baseUrl),
+            // LUÔN max cho TỪNG mắt xích (kể cả nhà/key dự phòng trong chuỗi xoay): mức cao nhất
+            // chính model của mắt xích đó nhận, không hạ theo mức đã lưu (anh chốt 23/12/2026).
+            reasoningEffort = ReasoningOptions.forcedMax(cfg, listed, _roles.value.reasoningEffort(role)),
             thinkingTypes = listed?.thinkingTypes, readTimeoutSeconds = settings?.readTimeoutSeconds,
         )).metered(source, usage, ::checkDailyBudget)
     }

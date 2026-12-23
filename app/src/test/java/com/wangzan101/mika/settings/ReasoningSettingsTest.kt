@@ -39,7 +39,8 @@ class ReasoningSettingsTest {
         assertTrue(s.setReasoningEffort(ModelRole.Light, "low"))
         val reloaded = store()
         ModelRole.entries.forEach { reloaded.modelFor(it) }
-        assertEquals(listOf("high", "medium", "low"), setups.map { it.reasoningEffort })
+        // Mức đã lưu khác nhau từng vai, nhưng mức GỬI ĐI luôn max của model (high ở đây), không hạ.
+        assertEquals(listOf("high", "high", "high"), setups.map { it.reasoningEffort })
         assertEquals(listOf("low", "medium", "high"), reloaded.provider(p.id)!!.models!!.first().reasoningEfforts)
         assertEquals(emptyList<String>(), reloaded.provider(p.id)!!.models!![1].reasoningEfforts)
         assertTrue(reloaded.setReasoningEffort(ModelRole.Light, null))
@@ -74,7 +75,8 @@ class ReasoningSettingsTest {
         val saved = Json.parseToJsonElement(tmp.root.resolve("providers.json").readText()).jsonObject
         assertFalse(saved["uses"]!!.jsonObject["Main"]!!.jsonObject.containsKey("reasoningEffort"))
         store().modelFor(ModelRole.Main)
-        assertNull(setups.last().reasoningEffort)
+        // Chưa chọn mức nào cũng gửi max của model (high), không để mặc định nhà cung cấp.
+        assertEquals("high", setups.last().reasoningEffort)
         s.use(ModelRole.Main, p.id, "other", caps)
         assertFalse(s.setReasoningEffort(ModelRole.Main, "low"))
         assertTrue(s.setReasoningEffort(ModelRole.Main, null))
@@ -124,7 +126,8 @@ class ReasoningSettingsTest {
         // 档位进得了 setReasoningEffort 的校验,也到得了请求
         assertTrue(s.setReasoningEffort(ModelRole.Main, "none"))
         s.modelFor(ModelRole.Main)
-        assertEquals("none", setups.last().reasoningEffort)
+        // Chọn "none" cũng không hạ được: gửi đi luôn max của preset (max).
+        assertEquals("max", setups.last().reasoningEffort)
         // 列表写明档位的以列表为准
         val declared = ProviderConfig("c2", ProviderConfig.Kind.OpenAiCompat, "https://agg.example/v1", "m2", caps)
         val listed = ReasoningOptions.of(declared, ListedModel("m2", reasoningEfforts = listOf("low")))!!
@@ -207,7 +210,8 @@ class ReasoningSettingsTest {
         val reloaded = store()
         assertNull(reloaded.roles.value.reasoningEffort(ModelRole.Main))
         reloaded.modelFor(ModelRole.Main)
-        assertNull(setups.last().reasoningEffort)
+        // ultra bị lọc, mức gửi đi là max thật của model — không gửi ultra gây 400.
+        assertEquals("max", setups.last().reasoningEffort)
     }
 
     @Test fun savedRoleEffortReachesRealResponsesAdapter() = runTest {

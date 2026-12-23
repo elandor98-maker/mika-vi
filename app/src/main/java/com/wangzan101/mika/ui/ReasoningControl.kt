@@ -44,6 +44,12 @@ internal fun ReasoningControl(ui: ModelSetupUi, role: ModelRole, modifier: Modif
     val options = ReasoningOptions.of(cfg, listed) ?: return
     val selected = ui.roles.reasoningEffort(role)
     if (options.levels.isEmpty() && selected == null) return
+    // Suy luận LUÔN max, không hạ (anh chốt 23/12/2026): biết thang mức của model thì khóa ở
+    // mức cao nhất, không cho chọn thấp hơn nữa — hiện rõ để anh khỏi tưởng đang chạy mức cũ.
+    options.maxLevel?.let { max ->
+        FooterNote("Mức suy luận: luôn " + reasoningLabel(max) + " (khóa tối đa, không hạ)", modifier)
+        return
+    }
     if (ui.roles[role] == RoleChoice.SameAsMain) {
         FooterNote(stringResource(R.string.model_reasoning_inherit), modifier)
         return
