@@ -28,10 +28,16 @@ data class BankStepResult(val step: BankStep, val detail: String? = null)
  * Kết quả tắt quyền đi ngân hàng: [developerOptions] = null nghĩa là chưa chạy tới bước đó
  * vì bước Trợ năng đã hỏng (dừng sớm cho an toàn, xem [BankMode.turnOff]).
  */
-data class BankOffResult(val accessibility: BankStepResult, val developerOptions: BankStepResult?) {
+data class BankOffResult(
+    val accessibility: BankStepResult,
+    val developerOptions: BankStepResult?,
+    /** Trợ năng của Một Chạm (vn.motcham.dieukhien) — nút tổng tắt/bật cùng lúc, anh chốt 23/12/2026. */
+    val motCham: BankStepResult = BankStepResult(BankStep.NotNeeded),
+) {
     /** Có ít nhất một thứ THẬT SỰ vừa bị tắt bởi lần này — chỉ khi đó mới hẹn "mở app thì bật lại". */
     val changedSomething: Boolean get() =
-        accessibility.step == BankStep.Done || developerOptions?.step == BankStep.Done
+        accessibility.step == BankStep.Done || motCham.step == BankStep.Done ||
+            developerOptions?.step == BankStep.Done
 }
 
 /** Kết quả một lần thử bật lại quyền khi mở app. */
@@ -119,23 +125,42 @@ class BankMode(
         return runShellCommands(PermissionCommands.writeAccessibility(list))
     }
 
-    private fun ownAccessibilityEnabled(): Boolean {
+    private fun accessibilityEnabled(component: String): Boolean {
         val current = Settings.Secure.getString(app.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-        return AccessibilityList.contains(current, PermissionCommands.accessibilityService(app.packageName))
+        return AccessibilityList.contains(current, component)
+    }
+
+    private fun ownAccessibilityEnabled(): Boolean =
+        accessibilityEnabled(PermissionCommands.accessibilityService(app.packageName))
+
+    /** Trợ năng Một Chạm đang bật thật theo hệ thống (cho nút tổng/tile hiện đúng trạng thái). */
+    fun motChamAccessibilityEnabled(): Boolean = accessibilityEnabled(MOT_CHAM_ACCESSIBILITY)
+
+    /** Phòng AI hoặc Một Chạm còn bật Trợ năng. */
+    fun anyAccessibilityEnabled(): Boolean = ownAccessibilityEnabled() || motChamAccessibilityEnabled()
+
+    /** Cả hai cùng bật (Một Chạm không cài thì chỉ tính Phòng AI) — trạng thái ACTIVE của tile. */
+    fun allAccessibilityEnabled(): Boolean {
+        val motChamInstalled =
+            runCatching { app.packageManager.getPackageInfo(MOT_CHAM_PACKAGE, 0) }.isSuccess
+        return ownAccessibilityEnabled() && (!motChamInstalled || motChamAccessibilityEnabled())
+    }
+
+    /** Gỡ một thành phần trợ năng khỏi danh sách, giữ nguyên mọi dịch vụ khác, đọc lại kiểm chứng. */
+    private suspend fun removeAccessibility(component: String, label: String): BankStepResult {
+        val cr = app.contentResolver
+        val current = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        if (!AccessibilityList.contains(current, component)) return BankStepResult(BankStep.NotNeeded)
+        if (!writeAccessibilityList(AccessibilityList.without(current, component))) {
+            return BankStepResult(BankStep.Failed, "không ghi được danh sách trợ năng")
+        }
+        return if (!accessibilityEnabled(component)) BankStepResult(BankStep.Done)
+        else BankStepResult(BankStep.Failed, "đã ghi nhưng hệ thống chưa gỡ Trợ năng của $label")
     }
 
     /** Bước (i) của chiều tắt: gỡ thành phần trợ năng của app này khỏi danh sách, giữ nguyên các dịch vụ khác. */
-    private suspend fun removeOwnAccessibility(): BankStepResult {
-        val cr = app.contentResolver
-        val me = PermissionCommands.accessibilityService(app.packageName)
-        val current = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-        if (!AccessibilityList.contains(current, me)) return BankStepResult(BankStep.NotNeeded)
-        if (!writeAccessibilityList(AccessibilityList.without(current, me))) {
-            return BankStepResult(BankStep.Failed, "không ghi được danh sách trợ năng")
-        }
-        return if (!ownAccessibilityEnabled()) BankStepResult(BankStep.Done)
-        else BankStepResult(BankStep.Failed, "đã ghi nhưng hệ thống chưa gỡ Trợ năng của Phòng AI")
-    }
+    private suspend fun removeOwnAccessibility(): BankStepResult =
+        removeAccessibility(PermissionCommands.accessibilityService(app.packageName), "Phòng AI")
 
     /** Bước (ii) của chiều tắt — luôn chạy SAU CÙNG vì ghi xong là kênh shell không khởi động thêm được nữa. */
     private suspend fun turnOffDeveloperOptions(): BankStepResult {
@@ -157,8 +182,16 @@ class BankMode(
     suspend fun turnOff(): BankOffResult = mutex.withLock {
         val a11y = removeOwnAccessibility()
         if (a11y.step == BankStep.Failed) return@withLock BankOffResult(a11y, null)
+        // Nút tổng (anh chốt 23/12/2026): tắt luôn Trợ năng Một Chạm cùng một phát,
+        // khỏi tắt từng app khi vào ngân hàng. Dịch vụ khác giữ nguyên.
+        val motCham = removeAccessibility(MOT_CHAM_ACCESSIBILITY, "Một Chạm")
+        if (motCham.step == BankStep.Failed) {
+            // Phòng AI đã tắt thật thì vẫn hẹn bật lại, không để mất hẹn vì bước sau hỏng.
+            if (a11y.step == BankStep.Done) setPending(true)
+            return@withLock BankOffResult(a11y, null, motCham)
+        }
         val dev = turnOffDeveloperOptions()
-        val result = BankOffResult(a11y, dev)
+        val result = BankOffResult(a11y, dev, motCham)
         if (result.changedSomething) setPending(true)
         result
     }
@@ -179,7 +212,14 @@ class BankMode(
 
     /** Bật lại ngay (nút bấm trong Cài đặt / trên thẻ nhắc): Trợ năng + Tùy chọn nhà phát triển + gỡ lỗi không dây (best-effort). */
     suspend fun restore(): BankRestoreResult = mutex.withLock {
-        if (!pendingRestore.value) return@withLock BankRestoreResult.AlreadyOn
+        // Nút tổng/tile bấm bật lại phải ăn cả khi tắt tay trước đó (không có hẹn pending):
+        // chỉ coi là đã bật khi hệ thống thật sự đang bật đủ.
+        val motChamInstalled =
+            runCatching { app.packageManager.getPackageInfo(MOT_CHAM_PACKAGE, 0) }.isSuccess
+        if (!pendingRestore.value && ownAccessibilityEnabled() &&
+            (!motChamInstalled || motChamAccessibilityEnabled()) &&
+            DeveloperSettings.developerOptions(app.contentResolver)
+        ) return@withLock BankRestoreResult.AlreadyOn
         val cr = app.contentResolver
         if (!canWriteSecureDirectly() && shell() == null) {
             return@withLock BankRestoreResult.NeedsManual(
@@ -187,7 +227,11 @@ class BankMode(
                     "Anh bật Tùy chọn nhà phát triển bằng tay, app sẽ tự lo phần còn lại.",
             ).also { _lastRestore.value = it }
         }
-        val a11y = ensureOwnAccessibility()
+        // Bật lại một phát khôi phục cả Phòng AI + Một Chạm (nếu Một Chạm còn cài trên máy).
+        // Không short-circuit: một bên hỏng vẫn thử bên kia.
+        val ownOk = ensureOwnAccessibility()
+        val motChamOk = ensureMotChamAccessibility()
+        val a11y = ownOk && motChamOk
         val dev = ensureDeveloperOptions()
         if (dev) ensureWirelessDebugging()
         val result = when {
@@ -225,14 +269,23 @@ class BankMode(
         else BankStepResult(BankStep.Failed, "chưa ghi được Trợ năng của Phòng AI — bấm nút «Mở cài đặt Trợ năng» bật tay giúp em")
     }
 
-    /** Thêm lại thành phần trợ năng của app này vào danh sách (đọc–sửa–ghi, giữ các dịch vụ khác), đọc lại kiểm chứng. */
-    private suspend fun ensureOwnAccessibility(): Boolean {
-        if (ownAccessibilityEnabled()) return true
+    /** Thêm lại một thành phần trợ năng vào danh sách (đọc–sửa–ghi, giữ các dịch vụ khác), đọc lại kiểm chứng. */
+    private suspend fun ensureAccessibility(component: String): Boolean {
+        if (accessibilityEnabled(component)) return true
         val cr = app.contentResolver
-        val me = PermissionCommands.accessibilityService(app.packageName)
         val current = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-        if (!writeAccessibilityList(AccessibilityList.with(current, me))) return false
-        return ownAccessibilityEnabled()
+        if (!writeAccessibilityList(AccessibilityList.with(current, component))) return false
+        return accessibilityEnabled(component)
+    }
+
+    private suspend fun ensureOwnAccessibility(): Boolean =
+        ensureAccessibility(PermissionCommands.accessibilityService(app.packageName))
+
+    /** Một Chạm không còn cài trên máy thì coi như xong, không chặn bật lại Phòng AI. */
+    private suspend fun ensureMotChamAccessibility(): Boolean {
+        val installed = runCatching { app.packageManager.getPackageInfo(MOT_CHAM_PACKAGE, 0) }.isSuccess
+        if (!installed) return true
+        return ensureAccessibility(MOT_CHAM_ACCESSIBILITY)
     }
 
     private suspend fun ensureDeveloperOptions(): Boolean {
@@ -259,8 +312,11 @@ class BankMode(
         if (!on) _lastRestore.value = null
     }
 
-    private companion object {
-        const val PREFS = "bank_mode"
+    companion object {
+        /** Một Chạm của anh: nút tổng tắt/bật Trợ năng của nó cùng Phòng AI. */
+        const val MOT_CHAM_PACKAGE = "vn.motcham.dieukhien"
+        const val MOT_CHAM_ACCESSIBILITY = "vn.motcham.dieukhien/.ControlAccessibilityService"
+        private const val PREFS = "bank_mode"
         const val KEY_OFF = "permissions_off"
         /** Hai lần thử bật lại tự động cách nhau tối thiểu chừng này, tránh dội liên tục mỗi lần quay lại app. */
         const val RESTORE_THROTTLE_MS = 5_000L

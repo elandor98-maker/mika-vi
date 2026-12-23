@@ -192,7 +192,8 @@ class AndroidScreen(
         if (!hasDisplay) return@withContext ScreenSnapshot(snapshotId(), null, emptyList(), screenWidth, screenHeight, hasWindow = false)
         // 上一个动作过了一会儿才开到用户主屏上的:先挪回来再读(只在模型要读的这一屏上做,不在判效果的那一眼里做)
         val late = if (register) lateSpill() else null
-        val r = read()
+        // Ưu tiên cây Trợ năng, đo độ trễ từng khâu (ObservationPolicy).
+        val r = ObservationPolicy.timed("tree-read") { read() }
         val after = treeHash()
         val foreground = if (r.topPackage == null) foregroundTaskPackage() else null
         val snap = NodeSnapshot(snapshotId(), r.entries)
@@ -244,7 +245,7 @@ class AndroidScreen(
     override suspend fun screenshotPng(): ByteArray? = withContext(Dispatchers.IO) {
         // 黑图没有可用画面信息,也不能凭它区分安全窗口和合成失败;不要交给模型或 OCR。
         if (!frameServable() || frameBlack() == true) return@withContext null
-        display.current?.latestFramePng()
+        ObservationPolicy.timed("screenshot-png") { display.current?.latestFramePng() }
     }
 
     /** 最近一次启动开始的单调时钟时刻（纳秒），与虚拟屏生产者的帧时间戳比较。 */

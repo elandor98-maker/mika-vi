@@ -186,6 +186,20 @@
                 android:resource="@xml/accessibility_service" />
         </service>
 
+        <!-- Ô Cài đặt nhanh: một chạm tắt/bật tổng Trợ năng Phòng AI + Một Chạm đi ngân hàng. -->
+        <service
+            android:name=".cap.phone.setup.BankTileService"
+            android:exported="true"
+            android:label="Phòng AI: Trợ năng"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
         <service
             android:name=".task.TaskService"
             android:exported="false"

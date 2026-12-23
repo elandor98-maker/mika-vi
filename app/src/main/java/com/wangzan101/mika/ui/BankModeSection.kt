@@ -49,6 +49,7 @@ internal fun bankOffSummary(result: BankOffResult): List<String> {
     }
     return listOf(
         line("Trợ năng của Phòng AI", result.accessibility),
+        line("Trợ năng của Một Chạm", result.motCham),
         line("Tùy chọn nhà phát triển", result.developerOptions),
     )
 }
