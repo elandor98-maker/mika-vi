@@ -1195,12 +1195,12 @@ class ProviderStoreTest {
         val now = 1_000_000L
         assertEquals(KeyChip.Serving, keyChipUi(null, isServing = true, now).chip)
         assertEquals(KeyChip.Ready, keyChipUi(null, isServing = false, now).chip)
-        // Hết lượt theo phút: gợi ý mở lại sau ~1 phút
-        val perMinute = KeyLinkStatus(lastErrorKind = "RateLimited", lastErrorAtMs = now, cooldownUntilMs = now + 60_000L)
+        // Hết lượt: gợi ý tự thử lại sau vài giây (anh chốt 20:29 23/12/2026)
+        val perMinute = KeyLinkStatus(lastErrorKind = "RateLimited", lastErrorAtMs = now, cooldownUntilMs = now + 3_000L)
         val c1 = keyChipUi(perMinute, isServing = false, now)
         assertEquals(KeyChip.Cooldown, c1.chip)
         assertEquals("Hết lượt", c1.label)
-        assertEquals("mở lại sau ~1 phút", c1.hint)
+        assertEquals("tự thử lại sau ~3 giây", c1.hint)
         // Hết lượt theo ngày: mở lại ~15:00
         val daily = KeyLinkStatus(lastErrorKind = "QuotaExceeded", lastErrorAtMs = now, cooldownUntilMs = now + 600_000L)
         assertEquals("mở lại ~15:00", keyChipUi(daily, isServing = false, now).hint)
@@ -1238,8 +1238,8 @@ class ProviderStoreTest {
         )
         model.complete("s", emptyList(), emptyList())
         assertEquals(listOf(1, 2), attempts)
-        // RateLimited không có retryAfter: bỏ qua 60 giây kể từ mốc cố định 5_000
-        assertEquals(listOf(1 to 65_000L), failures)
+        // RateLimited không có retryAfter: bỏ qua 3 giây kể từ mốc cố định 5_000
+        assertEquals(listOf(1 to 8_000L), failures)
         assertEquals(listOf(1 to 2), switches)
     }
 
@@ -2061,7 +2061,7 @@ class ProviderStoreTest {
         assertEquals(5_000L, keyCooldownMs(ModelError.ReasoningEffortRejected("x")))
         assertEquals(2_000L, keyCooldownMs(ModelError.Upstream(400, "Upstream request failed")))
         assertEquals(3_000L, NeverStopChatModel.DEFAULT_WAIT_MS)
-        assertEquals(120_000L, FailoverChatModel.MAX_WAIT_MS)
+        assertEquals(5_000L, FailoverChatModel.MAX_WAIT_MS)
         assertEquals(180_000L, FailoverChatModel.DEFAULT_FIRST_BYTE_TIMEOUT_MS)
         assertEquals(60_000L, FailoverChatModel.DEFAULT_STREAM_IDLE_TIMEOUT_MS)
     }
