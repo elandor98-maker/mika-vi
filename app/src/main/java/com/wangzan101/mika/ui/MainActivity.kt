@@ -106,6 +106,10 @@ class MainActivity : ComponentActivity() {
             (application as MikaApp).chat.cancelPendingSharedDraft()
         }
         requestedConversation = intent.getStringExtra(EXTRA_OPEN_CONVERSATION)
+        // Chuyển đổi Một Chạm gộp vào Phòng AI: nạp khóa relay cũ một lần nếu chưa có.
+        intent.getStringExtra("motcham_import_key")?.let { k ->
+            runCatching { vn.motcham.dieukhien.Prefs.importPairingKeyIfAbsent(this, k) }
+        }
         takeTeach(intent)
         shareInCurrent = savedInstanceState?.getBoolean(STATE_SHARE_IN_CURRENT, false) ?: false
         shareHandled = savedInstanceState?.getBoolean(STATE_SHARE_HANDLED, false) ?: false
@@ -148,6 +152,9 @@ class MainActivity : ComponentActivity() {
         val app = application as MikaApp
         shareJob?.cancel()
         requestedConversation = intent.getStringExtra(EXTRA_OPEN_CONVERSATION)
+        intent.getStringExtra("motcham_import_key")?.let { k ->
+            runCatching { vn.motcham.dieukhien.Prefs.importPairingKeyIfAbsent(this, k) }
+        }
         if (requestedConversation != null || intent.getBooleanExtra(EXTRA_OPEN_TEACH, false)) {
             app.chat.cancelPendingSharedDraft()
         }

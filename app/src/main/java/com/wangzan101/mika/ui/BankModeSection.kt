@@ -48,8 +48,8 @@ internal fun bankOffSummary(result: BankOffResult): List<String> {
         null -> "• Chưa chạy tới bước tắt $name (đã dừng ở bước trước)"
     }
     return listOf(
-        if (result.turnedOffCount > 0) "✓ Đã tắt TẤT CẢ Trợ năng (${result.turnedOffCount} dịch vụ, kể cả bot cờ)"
-        else "• Không còn dịch vụ Trợ năng nào đang bật",
+        line("Trợ năng của Phòng AI", result.accessibility),
+        line("Trợ năng của Một Chạm", result.motCham),
         line("Tùy chọn nhà phát triển", result.developerOptions),
     )
 }
@@ -81,10 +81,13 @@ fun BankModeSettings() {
     // Đọc thẳng mỗi lần vẽ lại: trang này mở ra là thấy đúng trạng thái hiện tại của hệ thống.
     val devOn = DeveloperSettings.developerOptions(context.contentResolver)
 
-    GroupLabel("Đi ngân hàng")
+    GroupLabel("Điều khiển điện thoại — hai công tắc riêng")
     GroupCard {
-        ListRow(MikaIcons.Shield, "Trợ năng của Phòng AI", first = true) {
+        ListRow(MikaIcons.Shield, "Phòng AI tự điều khiển", first = true) {
             if (a11y.enabled) RowValue("Đang bật", ValueTone.Ok) else RowValue("Đang tắt")
+        }
+        ListRow(null, "Một Chạm — Muse điều khiển") {
+            if (bank.motChamOn()) RowValue("Đang bật", ValueTone.Ok) else RowValue("Đang tắt")
         }
         ListRow(null, "Tùy chọn nhà phát triển") {
             if (devOn) RowValue("Đang bật", ValueTone.Ok) else RowValue("Đang tắt")
@@ -120,6 +123,24 @@ fun BankModeSettings() {
         Modifier.fillMaxWidth().padding(bottom = 8.dp),
         kind = ButtonKind.Tonal, size = ButtonSize.Medium, enabled = !busy,
     )
+    MikaButton(
+        if (bank.motChamOn()) "Tắt Một Chạm (Muse điều khiển)" else "Bật Một Chạm (Muse điều khiển)",
+        {
+            busy = true
+            val wasOn = bank.motChamOn()
+            phone.pairing.scope.launch {
+                val r = bank.setMotChamOnly(!wasOn)
+                note = when (r.step) {
+                    BankStep.Done -> if (wasOn) "✓ Đã tắt Một Chạm, Muse mất tay điều khiển. Phòng AI vẫn chat bình thường." else "✓ Đã bật Một Chạm, Muse nối lại được."
+                    BankStep.NotNeeded -> "• Một Chạm vốn đã ở trạng thái đó."
+                    BankStep.Failed -> "✗ ${r.detail ?: "Chưa đổi được Một Chạm."}"
+                }
+                busy = false
+            }
+        },
+        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        kind = ButtonKind.Tonal, size = ButtonSize.Medium, enabled = !busy,
+    )
     if (pending) {
         MikaButton(
             "Bật lại quyền ngay", {
@@ -134,7 +155,7 @@ fun BankModeSettings() {
         )
     } else {
         MikaButton(
-            "Đi ngân hàng: tắt TẤT CẢ Trợ năng", { confirmOff = true },
+            "Nút tổng — Đi ngân hàng: tắt cả hai", { confirmOff = true },
             Modifier.fillMaxWidth().padding(bottom = 8.dp),
             kind = ButtonKind.Secondary, size = ButtonSize.Medium, enabled = !busy,
         )
@@ -144,10 +165,10 @@ fun BankModeSettings() {
     if (confirmOff) {
         MikaDialog(
             onDismissRequest = { confirmOff = false },
-            title = { Text("Tắt TẤT CẢ Trợ năng để đi ngân hàng?") },
+            title = { Text("Tắt hết quyền để đi ngân hàng?") },
             text = {
                 Text(
-                    "App sẽ tắt TẤT CẢ dịch vụ Trợ năng một phát (Phòng AI, Một Chạm, bot cờ và mọi dịch vụ khác) cùng Tùy chọn nhà phát triển, khỏi tìm gạt từng cái. Bấm bật lại sẽ khôi phục đúng các dịch vụ đã tắt.",
+                    "App sẽ tắt Trợ năng của Phòng AI và Tùy chọn nhà phát triển. Trong lúc tắt, Phòng AI không điều khiển điện thoại được (trò chuyện vẫn bình thường). Mở lại app, quyền sẽ tự bật lại.",
                 )
             },
             confirmButton = {
@@ -158,7 +179,7 @@ fun BankModeSettings() {
                         note = bankOffSummary(bank.turnOff()).joinToString("\n")
                         busy = false
                     }
-                }) { Text("Tắt tất cả") }
+                }) { Text("Tắt hết quyền") }
             },
             dismissButton = { TextButton({ confirmOff = false }) { Text("Huỷ") } },
         )

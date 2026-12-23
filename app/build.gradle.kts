@@ -19,7 +19,7 @@ android {
         minSdk = 30
         targetSdk = 35
         versionCode = 43
-        versionName = "3.9 Astra"
+        versionName = "3.9 Astra + Một Chạm"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         // 关于页版本号后的 Beta 标记;出正式版时改成 false
@@ -129,6 +129,8 @@ dependencies {
     implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
+    // Một Chạm gộp vào Phòng AI (23/12/2026): Conscrypt cho ghép ADB gỡ lỗi Wi-Fi
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.xz)
     implementation(libs.commonmark)
