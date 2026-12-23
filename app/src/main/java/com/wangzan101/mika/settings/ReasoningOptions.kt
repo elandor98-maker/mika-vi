@@ -25,6 +25,15 @@ data class ReasoningOptions(val levels: List<String>, val fromProvider: Boolean)
          */
         fun forcedMax(config: ProviderConfig, listed: ListedModel?, stored: String?): String? {
             val options = of(config, listed) ?: return stored
+            // Xingchi (xingchiapi.com): trần thật trạm chịu là "high" — kiểm chứng 23/12/2026:
+            // "xhigh" bị HTTP 400 upstream_error, "max" rớt kết nối, "high" chạy thật (relay Codex).
+            // Ép "max" theo thang chuẩn làm mọi lượt gọi rớt upstream, app chờ lượt mãi dù key sống.
+            // "Luôn Tối đa" với Xingchi = high, không hạ xuống dưới mức trạm chịu được.
+            if (config.baseUrl.contains("xingchiapi.com")) {
+                val capped = options.levels.filter { (LEVEL_RANK[it.lowercase()] ?: Int.MAX_VALUE) <= LEVEL_RANK.getValue("high") }
+                if (capped.isNotEmpty()) return ReasoningOptions(capped, options.fromProvider).maxLevel
+                return "high"
+            }
             return options.maxLevel
         }
 
