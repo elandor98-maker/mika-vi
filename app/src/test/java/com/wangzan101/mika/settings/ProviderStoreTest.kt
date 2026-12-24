@@ -2062,7 +2062,7 @@ class ProviderStoreTest {
         assertEquals(2_000L, keyCooldownMs(ModelError.Upstream(400, "Upstream request failed")))
         assertEquals(3_000L, NeverStopChatModel.DEFAULT_WAIT_MS)
         assertEquals(5_000L, FailoverChatModel.MAX_WAIT_MS)
-        assertEquals(180_000L, FailoverChatModel.DEFAULT_FIRST_BYTE_TIMEOUT_MS)
+        assertEquals(90_000L, FailoverChatModel.DEFAULT_FIRST_BYTE_TIMEOUT_MS)
         assertEquals(30_000L, FailoverChatModel.DEFAULT_STREAM_IDLE_TIMEOUT_MS)
     }
 

@@ -48,6 +48,8 @@ class ProviderPresetsTest {
         assertEquals("Anthropic", ProviderPresets.forHost("https://api.anthropic.com/v1")?.label)
         assertEquals("OpenAI", ProviderPresets.forHost("https://api.openai.com")?.label)
         assertEquals("DeepSeek", ProviderPresets.forHost("https://api.deepseek.com/v1")?.label)
+        assertEquals("FlyRouter DeepSeek", ProviderPresets.forHost("https://api.flyrouter.ai/v1")?.label)
+        assertEquals("deepseek-v4.1-flash-1214-free", preset("FlyRouter DeepSeek").defaultModel)
         assertEquals("智谱", ProviderPresets.forHost("https://open.bigmodel.cn/api/paas/v4")?.label)
         assertEquals("智谱 Coding Plan", ProviderPresets.forHost("https://open.bigmodel.cn/api/coding/paas/v4")?.label)
         assertNull(ProviderPresets.forHost("https://models.example.com/v1"))

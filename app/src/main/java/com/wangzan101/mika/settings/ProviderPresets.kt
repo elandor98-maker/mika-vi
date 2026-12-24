@@ -105,6 +105,14 @@ object ProviderPresets {
         ProviderPreset("Xingchi Astra", ProviderConfig.Kind.OpenAiResponses, "https://xingchiapi.com/v1",
             caps(vision = true, context = 256_000), familyTokens = listOf("gpt"),
             preferredTokens = listOf("gpt-6.3-astra", "astra"), defaultModel = "gpt-6.3-astra"),
+        // FlyRouter DeepSeek (anh chốt 24/12/2026): model free đã test thật trả lời được, Claude trên
+        // key này bị 403 nên chỉ điền sẵn DeepSeek V4.1 Flash; OpenAI-compat /v1/chat/completions,
+        // suy luận tối đa theo mức DeepSeek (none/low/high/max), key dán tay không nằm trong app.
+        ProviderPreset("FlyRouter DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.flyrouter.ai/v1",
+            caps(context = 128_000), familyTokens = listOf("deepseek"),
+            reasoningLevels = listOf("none", "low", "high", "max"),
+            preferredTokens = listOf("deepseek-v4.1-flash-1214-free", "deepseek"),
+            defaultModel = "deepseek-v4.1-flash-1214-free"),
         ProviderPreset("xAI", ProviderConfig.Kind.OpenAiCompat, "https://api.x.ai/v1", caps(vision = true, context = 256_000), familyTokens = listOf("grok")),
         // 列模型接口写明每个模型能不能调用工具、看图和上下文长度
         ProviderPreset("Mistral", ProviderConfig.Kind.OpenAiCompat, "https://api.mistral.ai/v1", caps(vision = true, context = 128_000), familyTokens = listOf("mistral")),

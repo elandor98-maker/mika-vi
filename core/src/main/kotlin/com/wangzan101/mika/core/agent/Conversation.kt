@@ -51,7 +51,7 @@ object Conversation {
      * (mặc định 2.500 token / 5 lượt); hằng này là trần cứng áp ở tầng lắp ráp của AgentLoop và đường
      * chat nhanh, để không đường nào vô tình gửi quá 24K token lịch sử trong một lần gọi.
      */
-    const val HISTORY_TOKEN_BUDGET = 24_000
+    const val HISTORY_TOKEN_BUDGET = 12_000
 
     /**
      * Bỏ các lượt cũ nhất cho tới khi bản dựng [context] của các lượt còn lại vừa trong [maxTokens]
