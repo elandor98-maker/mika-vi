@@ -1283,7 +1283,7 @@ class ModelSetupViewModel(
         if (refreshJobs[providerId]?.isActive == true) return
         _state.update { it.copy(listing = it.listing + (providerId to ListState.Running)) }
         refreshJobs[providerId] = scope.launch {
-            val r = withContext(io) { store.listModels(p) }
+            val r = try { withContext(io) { store.listModels(p) } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { ModelListResult.Failed(ListFailure.BadResponse, e.message.orEmpty()) }
             val models: List<ListedModel>? = when (r) {
                 is ModelListResult.Ok -> r.models
                 is ModelListResult.Failed -> if (r.reason == ListFailure.NotSupported) emptyList() else null

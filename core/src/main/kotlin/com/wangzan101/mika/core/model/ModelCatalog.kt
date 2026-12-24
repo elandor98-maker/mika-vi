@@ -158,7 +158,7 @@ class ModelCatalog(private val http: OkHttpClient) {
             .apply { if (!apiKey.isNullOrEmpty()) header("Authorization", "Bearer $apiKey") }.build()
         val root = fetch(req).getOrElse { return@run it.asFailure() }
         val data = (root["data"] ?: root["models"]) as? JsonArray ?: return@run ModelListResult.Failed(ListFailure.BadResponse)
-        ModelListResult.Ok(data.mapNotNull { (it as? JsonObject)?.let(::openAiModel) }.distinctBy { it.id })
+        runCatching { ModelListResult.Ok(data.take(MAX_MODELS).mapNotNull { (it as? JsonObject)?.let(::openAiModel) }.distinctBy { it.id }) }.getOrElse { if (it is CancellationException) throw it; ModelListResult.Failed(ListFailure.BadResponse) }
     }
 
     suspend fun anthropic(baseUrl: String, apiKey: String, headers: Map<String, String> = emptyMap()): ModelListResult = run {
@@ -338,6 +338,7 @@ class ModelCatalog(private val http: OkHttpClient) {
     private companion object {
         /** 翻页上限:防止服务端一直给下一页。 */
         const val MAX_PAGES = 10
+        const val MAX_MODELS = 2000
         /** Anthropic 的 `capabilities.effort` 按字母排;界面按由浅到深排,不认得的排最后。 */
         val EFFORT_ORDER = listOf("low", "medium", "high", "xhigh", "max")
         /** 列表里 `type` 一项的写法:是对话模型的,和不是的(向量、重排、画图、语音、审核)。 */

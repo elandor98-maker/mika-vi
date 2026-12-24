@@ -113,12 +113,42 @@ object ProviderPresets {
             reasoningLevels = listOf("none", "low", "high", "max"),
             preferredTokens = listOf("deepseek-v4.1-flash-1214-free", "deepseek"),
             defaultModel = "deepseek-v4.1-flash-1214-free"),
+        // Xoay vòng cấp lại (anh chốt 21:09 24/12/2026: ưu tiên web cấp lại ngày/tuần, không key
+        // dùng một lần): dl.new 10M token/tuần reset thứ Hai, Token Harbor allowance 7 ngày,
+        // Faceb.ai 30k token/ngày, 1min.AI credit vào mỗi ngày. Mỗi nhà 1 key chính, app tự xoay
+        // khi 429/503 (FailoverChatModel), không lấy nhiều nick lách hạn mức một nhà.
+        ProviderPreset("dl.new DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.dl.new/v1",
+            caps(context = 1_000_000), familyTokens = listOf("deepseek"),
+            reasoningLevels = listOf("none", "low", "high", "max"),
+            preferredTokens = listOf("deepseek-v4.1-flash-1214", "deepseek"),
+            defaultModel = "deepseek/deepseek-v4.1-flash-1214"),
+        ProviderPreset("Token Harbor DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://tokenharbor.ai/v1",
+            caps(context = 1_000_000), familyTokens = listOf("deepseek"),
+                        preferredTokens = listOf("deepseek-v4.1-flash:free", "deepseek"),
+            defaultModel = "deepseek-v4.1-flash:free"),
+        ProviderPreset("Faceb.ai Astra", ProviderConfig.Kind.OpenAiCompat, "https://api.faceb.ai/v1",
+            caps(vision = true, context = 256_000), familyTokens = listOf("gpt"),
+            preferredTokens = listOf("gpt-6.3-astra", "astra"),
+            defaultModel = "openai/gpt-6.3-astra"),
+        ProviderPreset("1min.AI Astra", ProviderConfig.Kind.OpenAiCompat, "https://api.1min.ai/openai/v1",
+            caps(vision = true, context = 256_000), familyTokens = listOf("gpt"),
+            preferredTokens = listOf("gpt-6.3-astra", "astra"),
+            defaultModel = "gpt-6.3-astra"),
+        ProviderPreset("Vaaya DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://vaaya.ai/api/llm/v1",
+            caps(context = 128_000), familyTokens = listOf("deepseek"),
+            preferredTokens = listOf("deepseek-v4.1-flash", "deepseek"), defaultModel = "deepseek/deepseek-v4.1-flash:free"),
+        ProviderPreset("Inferaft DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://inferaft.com/v1",
+            caps(context = 128_000), familyTokens = listOf("deepseek"),
+            preferredTokens = listOf("deepseek-v4.1-flash", "deepseek"), defaultModel = "deepseek-v4.1-flash"),
+        ProviderPreset("OrcaRouter DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.orcarouter.ai/v1",
+            caps(context = 128_000), familyTokens = listOf("deepseek"),
+            preferredTokens = listOf("deepseek-v4.1-flash-1214", "deepseek"), defaultModel = "deepseek/deepseek-v4.1-flash-1214-free"),
         ProviderPreset("xAI", ProviderConfig.Kind.OpenAiCompat, "https://api.x.ai/v1", caps(vision = true, context = 256_000), familyTokens = listOf("grok")),
         // 列模型接口写明每个模型能不能调用工具、看图和上下文长度
         ProviderPreset("Mistral", ProviderConfig.Kind.OpenAiCompat, "https://api.mistral.ai/v1", caps(vision = true, context = 128_000), familyTokens = listOf("mistral")),
         ProviderPreset("Groq", ProviderConfig.Kind.OpenAiCompat, "https://api.groq.com/openai/v1", caps(context = 128_000), familyTokens = listOf("gpt-oss"),
             preferredTokens = listOf("gpt-oss-120b", "gpt-oss")),
-        // Hàng free hào phóng nhất cho tác vụ agent: 1 triệu token/ngày (kiểm chứng 11/2026); chạy Llama/Qwen/GPT-OSS của hãng khác nên không gắn familyTokens như các nhà đa mô hình khác
+        // Cerebras 12/2026 chỉ còn credit thử một lần + cần thẻ, không cấp lại — không ưu tiên theo luật xoay vòng của anh, chỉ giữ preset cho key sẵn có
         ProviderPreset("Cerebras", ProviderConfig.Kind.OpenAiCompat, "https://api.cerebras.ai/v1", caps(context = 128_000)),
         // 自己机器上跑的:地址是本机的默认端口,跑在电脑上时改成电脑的局域网地址;不要 Key
         ProviderPreset("Ollama", ProviderConfig.Kind.OpenAiCompat, "http://127.0.0.1:11434/v1", caps(), selfHosted = true),
