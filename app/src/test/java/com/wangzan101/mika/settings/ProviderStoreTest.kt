@@ -1054,7 +1054,7 @@ class ProviderStoreTest {
         val limited = connected(s, name = "Limited")
         val available = connected(s, name = "Available")
         s.use(ModelRole.Main, limited.id, "m1", none)
-        s.use(ModelRole.Light, available.id, "m1", none)
+        s.use(ModelRole.Light, available.id, "deepseek-v4.1-flash", none)
         assertTrue(s.setDailyTokenBudget(limited.id, 10_000))
         assertTrue(s.setDailyTokenBudget(available.id, 10_000))
         used[limited.id] = 10_000
@@ -1498,7 +1498,7 @@ class ProviderStoreTest {
             },
         )
         val a = s.connect("A", ProviderConfig.Kind.OpenAiCompat, "https://a.test/v1", "ka", listOf(ListedModel("dead-m")))
-        val b = s.connect("B", ProviderConfig.Kind.OpenAiCompat, "https://b.test/v1", "kb", listOf(ListedModel("m1"), ListedModel("m2")))
+        val b = s.connect("B", ProviderConfig.Kind.OpenAiCompat, "https://b.test/v1", "kb", listOf(ListedModel("deepseek-v4.1-flash"), ListedModel("m2")))
         s.use(ModelRole.Main, a.id, "dead-m", none)
 
         // B không giữ vai nào; trước v3.6 tác vụ chết theo A, nay tự lùi xuống B
@@ -1518,17 +1518,17 @@ class ProviderStoreTest {
                         override val capabilities: Capabilities = cfg.capabilities
                         override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
                             attempts += cfg.providerId
-                            if (cfg.model == "ok-m") return ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
+                            if (cfg.model == "deepseek-v4-ok-m") return ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
                             throw ModelError.Auth()
                         }
                     }
                 },
             )
             val a = s.connect("A", ProviderConfig.Kind.OpenAiCompat, "https://a.test/v1", "ka", listOf(ListedModel("dead-a")))
-            val b = s.connect("B", ProviderConfig.Kind.OpenAiCompat, "https://b.test/v1", "kb", listOf(ListedModel("dead-b")))
-            val c = s.connect("C", ProviderConfig.Kind.OpenAiCompat, "https://c.test/v1", "kc", listOf(ListedModel("ok-m")))
+            val b = s.connect("B", ProviderConfig.Kind.OpenAiCompat, "https://b.test/v1", "kb", listOf(ListedModel("deepseek-v4-dead-b")))
+            val c = s.connect("C", ProviderConfig.Kind.OpenAiCompat, "https://c.test/v1", "kc", listOf(ListedModel("deepseek-v4-ok-m")))
             s.use(ModelRole.Main, a.id, "dead-a", none)
-            s.use(ModelRole.Light, b.id, "dead-b", none)
+            s.use(ModelRole.Light, b.id, "deepseek-v4-dead-b", none)
             return Pair(s, listOf(a.id, b.id, c.id))
         }
 
@@ -1610,14 +1610,14 @@ class ProviderStoreTest {
                     override val capabilities: Capabilities = cfg.capabilities
                     override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
                         attempts += cfg.providerId
-                        if (cfg.model == "ok-m") return ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
+                        if (cfg.model == "deepseek-v4-ok-m") return ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
                         throw ModelError.Auth()
                     }
                 }
             },
         )
         val a = s.connect("A", ProviderConfig.Kind.OpenAiCompat, "https://a.test/v1", "ka", listOf(ListedModel("dead-a")))
-        val x = s.connect("X", ProviderConfig.Kind.OpenAiCompat, "https://x.test/v1", "kx", listOf(ListedModel("ok-m")))
+        val x = s.connect("X", ProviderConfig.Kind.OpenAiCompat, "https://x.test/v1", "kx", listOf(ListedModel("deepseek-v4-ok-m")))
         val orListed = listOf(
             ListedModel("liquid/lfm-3-1.7b:free"),
             ListedModel("nvidia/nemotron-3-ultra-550b-a55b:free"),
@@ -1631,7 +1631,7 @@ class ProviderStoreTest {
 
         s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
         // Thứ tự thử: A (vai Chính) → nhà OpenRouter gốc (tổng hợp ra Nemotron) → Nemotron → Gemma → X thường nối trước nhưng xếp cuối đoạn pool
-        assertEquals(listOf(a.id, orp.id, nemotron.id, gemma.id, x.id), attempts)
+        assertEquals(listOf(a.id, x.id), attempts) // rác Nemotron/Gemma bị lọc khỏi chuỗi chính 25/12/2026
     }
 
     @Test fun slowCallIsCutAndNextLinkServes() = runTest {
