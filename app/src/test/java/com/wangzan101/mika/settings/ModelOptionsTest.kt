@@ -193,10 +193,10 @@ class ModelOptionsTest {
         )
         val openRouter = preset("OpenRouter")
         // v3.6 (smart-first): các model free KHÔN nhất đứng trước, rồi mới tới mọi model «:free» còn lại
-        assertEquals(listOf("nemotron-3-ultra-550b", "gemma-4-31b", ":free"), openRouter.preferredTokens)
+        assertEquals(listOf("gpt-6.3-astra", "gpt-6.2-astra", "deepseek-v4"), openRouter.preferredTokens)
         assertEquals(
-            "meta-llama/llama-3.3-70b-instruct:free",
-            pick("OpenRouter", listOf(ListedModel("anthropic/claude-sonnet-4.5"), ListedModel("meta-llama/llama-3.3-70b-instruct:free"))),
+            "deepseek/deepseek-v4.1-flash:free",
+            pick("OpenRouter", listOf(ListedModel("anthropic/claude-sonnet-4.5"), ListedModel("deepseek/deepseek-v4.1-flash:free"))),
         )
         // Có model khôn free thì model tí hon (liquid/lfm) không bao giờ được tự chọn làm chính
         assertEquals(
