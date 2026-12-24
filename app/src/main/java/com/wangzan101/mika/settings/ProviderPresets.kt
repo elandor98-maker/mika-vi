@@ -160,6 +160,32 @@ object ProviderPresets {
         ProviderPreset("Experiential Astra", ProviderConfig.Kind.OpenAiCompat, "https://api.experientiallabs.ai/v1",
             caps(vision = true, context = 256_000), familyTokens = listOf("gpt"),
             preferredTokens = listOf("gpt-6.3-astra", "gpt-6.2-astra"), defaultModel = "gpt-6.3-astra:free"),
+        // Săn thêm 02:30 25/12/2026, endpoint kiểm thật: MegaSeek/Fortytwo 401 cần key,
+        // UnoRouter/Pollinations/OVH 200 liệt kê Astra 6.3/DeepSeek V4.1. Free cấp lại:
+        // MegaSeek 100M token/ngày reset 00:00 UTC; Fortytwo 3M vào+1M ra/ngày;
+        // UnoRouter model :free 1 req/phút; Pollinations grant Pollen tuần (Astra không paid-only);
+        // Puter allowance free tài khoản; OVH ẩn danh 2 req/phút/IP; FreeInference quota ngày 00:00 UTC.
+        ProviderPreset("MegaSeek DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.megaseek.dev/v1",
+            caps(context = 200_000), familyTokens = listOf("deepseek"),
+            preferredTokens = listOf("deepseek-v4.1-flash", "deepseek-v4"), defaultModel = "deepseek-v4.1-flash"),
+        ProviderPreset("Fortytwo DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.fortytwo.network/v1",
+            caps(context = 1_000_000), familyTokens = listOf("deepseek"),
+            preferredTokens = listOf("deepseek-v4.1-flash", "deepseek-v4"), defaultModel = "deepseek/deepseek-v4.1-flash-1017:free"),
+        ProviderPreset("UnoRouter DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.unorouter.com/v1",
+            caps(vision = true, context = 1_000_000), familyTokens = listOf("deepseek", "gpt"),
+            preferredTokens = listOf("deepseek-v4.1-flash:free", "gpt-6.3-astra", "deepseek-v4"), defaultModel = "deepseek-v4.1-flash:free"),
+        ProviderPreset("Pollinations Astra", ProviderConfig.Kind.OpenAiCompat, "https://gen.pollinations.ai/v1",
+            caps(vision = true, context = 1_000_000), familyTokens = listOf("gpt", "deepseek"),
+            preferredTokens = listOf("gpt-6.3-astra", "gpt-6.2-astra", "deepseek-v4"), defaultModel = "openai/gpt-6.3-astra"),
+        ProviderPreset("Puter Astra", ProviderConfig.Kind.OpenAiCompat, "https://api.puter.com/puterai/openai/v1",
+            caps(vision = true, context = 1_000_000), familyTokens = listOf("gpt"),
+            preferredTokens = listOf("gpt-6.3-astra", "gpt-6.2-astra"), defaultModel = "openai/gpt-6.3-astra"),
+        ProviderPreset("OVH DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+            caps(context = 1_000_000), familyTokens = listOf("deepseek"),
+            preferredTokens = listOf("deepseek-v4.1-flash", "deepseek-v4"), defaultModel = "DeepSeek-V4.1-Flash-1017"),
+        ProviderPreset("FreeInference DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://freeinference.org/v1",
+            caps(context = 1_000_000), familyTokens = listOf("deepseek"),
+            preferredTokens = listOf("deepseek-v4-flash", "deepseek-v4"), defaultModel = "deepseek-v4-flash"),
         ProviderPreset("xAI", ProviderConfig.Kind.OpenAiCompat, "https://api.x.ai/v1", caps(vision = true, context = 256_000), familyTokens = listOf("grok")),
         // 列模型接口写明每个模型能不能调用工具、看图和上下文长度
         ProviderPreset("Mistral", ProviderConfig.Kind.OpenAiCompat, "https://api.mistral.ai/v1", caps(vision = true, context = 128_000), familyTokens = listOf("mistral")),
