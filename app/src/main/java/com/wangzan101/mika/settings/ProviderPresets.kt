@@ -89,7 +89,7 @@ object ProviderPresets {
         // Key 是控制台生成的 bce-v3/… 那一串,照 Bearer 发
         ProviderPreset("百度千帆", ProviderConfig.Kind.OpenAiCompat, "https://qianfan.baidubce.com/v2", caps(), familyTokens = listOf("ernie")),
         ProviderPreset("OpenRouter", ProviderConfig.Kind.OpenAiCompat, "https://openrouter.ai/api/v1", caps(),
-            preferredTokens = listOf("nemotron-3-ultra-550b", "gemma-4-31b", ":free")),
+            preferredTokens = listOf("gpt-6.3-astra", "gpt-6.2-astra", "deepseek-v4")),
         ProviderPreset("Requesty", ProviderConfig.Kind.OpenAiCompat, "https://router.requesty.ai/v1", caps()),
         // 订阅制,一个 Key 用多家模型;各模型走哪种协议、哪个地址由模型列表逐个写明,这里的接口类型只是没写明时的退路。
         // 每个请求都要带对话的会话号,不带就拒绝(HTTP 400)
@@ -142,6 +142,24 @@ object ProviderPresets {
         ProviderPreset("OrcaRouter DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.orcarouter.ai/v1",
             caps(context = 128_000), familyTokens = listOf("deepseek"),
             preferredTokens = listOf("deepseek-v4.1-flash-1214", "deepseek"), defaultModel = "deepseek/deepseek-v4.1-flash-1214-free"),
+        // Model xịn thật (anh chốt 25/12/2026): chỉ Astra 6.2+ / DeepSeek V4, bỏ model phế.
+        // Endpoint kiểm thật 00:25-00:30 25/12: Zro/Experiential 401 cần key, LLMTR/Aether 200 liệt kê
+        // được Astra 6.3 + DeepSeek V4.1, APInex 403 Cloudflare khi chưa key. Mỗi nhà 1 key chính.
+        ProviderPreset("Zro DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://zro.moonmath.ai/v1",
+            caps(context = 1_000_000), familyTokens = listOf("deepseek"),
+            preferredTokens = listOf("deepseek-v4.1-flash", "deepseek-v4"), defaultModel = "deepseek-v4.1-flash"),
+        ProviderPreset("LLMTR Astra", ProviderConfig.Kind.OpenAiCompat, "https://llmtr.com/v1",
+            caps(vision = true, context = 256_000), familyTokens = listOf("gpt", "deepseek"),
+            preferredTokens = listOf("gpt-6.3-astra", "gpt-6.2-astra", "deepseek-v4"), defaultModel = "openai/gpt-6.3-astra"),
+        ProviderPreset("Aether Astra", ProviderConfig.Kind.OpenAiCompat, "https://api.aethercomputee.com/v1",
+            caps(vision = true, context = 256_000), familyTokens = listOf("gpt", "deepseek"),
+            preferredTokens = listOf("gpt-6.3-astra", "deepseek-v4.1-flash"), defaultModel = "gpt-6.3-astra"),
+        ProviderPreset("APInex DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.apinex.bond/v1",
+            caps(context = 1_000_000), familyTokens = listOf("deepseek"),
+            preferredTokens = listOf("deepseek-v4-pro", "deepseek-v4.1-flash"), defaultModel = "free/deepseek-v4-pro-0813"),
+        ProviderPreset("Experiential Astra", ProviderConfig.Kind.OpenAiCompat, "https://api.experientiallabs.ai/v1",
+            caps(vision = true, context = 256_000), familyTokens = listOf("gpt"),
+            preferredTokens = listOf("gpt-6.3-astra", "gpt-6.2-astra"), defaultModel = "gpt-6.3-astra:free"),
         ProviderPreset("xAI", ProviderConfig.Kind.OpenAiCompat, "https://api.x.ai/v1", caps(vision = true, context = 256_000), familyTokens = listOf("grok")),
         // 列模型接口写明每个模型能不能调用工具、看图和上下文长度
         ProviderPreset("Mistral", ProviderConfig.Kind.OpenAiCompat, "https://api.mistral.ai/v1", caps(vision = true, context = 128_000), familyTokens = listOf("mistral")),

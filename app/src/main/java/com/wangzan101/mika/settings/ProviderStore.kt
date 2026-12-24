@@ -1079,6 +1079,9 @@ class ProviderStore(
             val cfg = configFor(r) ?: continue
             if (cfg.kind == ProviderConfig.Kind.Local) continue
             if (cfg.providerId in seenProviders) continue
+            // Lọc rác chuỗi CHÍNH (anh chốt 25/12/2026): mắt xích dự phòng chỉ Astra 6.2+ /
+            // DeepSeek V4; Groq gpt-oss, Nemotron, Gemma... không được chạy thay model chính.
+            if (role == ModelRole.Main && !isEliteMainModel(cfg.model)) continue
             if (cfg.kind != ProviderConfig.Kind.ChatGpt && cfg.kind != ProviderConfig.Kind.Xai &&
                 apiKey(cfg.id).isNullOrBlank()
             ) continue
@@ -1091,6 +1094,7 @@ class ProviderStore(
                 if (p.id in seenProviders) continue
                 if (p.kind == ProviderConfig.Kind.Local) continue
                 val cfg = poolConfigFor(p) ?: continue
+                if (!isEliteMainModel(cfg.model)) continue
                 seenProviders += p.id
                 pool += cfg
             }
@@ -1855,6 +1859,12 @@ class ProviderStore(
          * [fanOutOpenRouter]): model → tên mục nhà cung cấp anh em. Thứ tự trong bảng LÀ thứ tự ưu tiên:
          * nó cũng là thứ tự các mục này đứng trong chuỗi dự phòng của mô hình chính (xem [failoverChain]).
          */
+        /** Model đủ chuẩn chạy chuỗi chính: Astra 6.2 trở lên hoặc DeepSeek V4 (anh chốt 25/12/2026). */
+        internal fun isEliteMainModel(model: String): Boolean {
+            val m = model.lowercase()
+            return "gpt-6.3-astra" in m || "gpt-6.2-astra" in m || "deepseek-v4" in m || "deepseek-flash" in m
+        }
+
         internal val OPENROUTER_FAN_OUT: List<Pair<String, String>> = listOf(
             "nvidia/nemotron-3-ultra-550b-a55b:free" to "OpenRouter · Nemotron",
             "google/gemma-4-31b-it:free" to "OpenRouter · Gemma",

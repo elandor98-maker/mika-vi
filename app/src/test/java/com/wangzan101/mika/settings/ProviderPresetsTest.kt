@@ -109,4 +109,18 @@ class ProviderPresetsTest {
         assertEquals(emptyList<String>(), requesty.familyTokens)
         assertEquals("Requesty", ProviderPresets.forHost("https://router.requesty.ai/v1/")?.label)
     }
+
+    /** Nhà xịn mới 25/12/2026: chỉ Astra 6.3 / DeepSeek V4, lọc rác khỏi chuỗi chính. */
+    @Test fun elitePresetsAndFilter() {
+        assertEquals("deepseek-v4.1-flash", preset("Zro DeepSeek").defaultModel)
+        assertEquals("openai/gpt-6.3-astra", preset("LLMTR Astra").defaultModel)
+        assertEquals("gpt-6.3-astra", preset("Aether Astra").defaultModel)
+        assertEquals("free/deepseek-v4-pro-0813", preset("APInex DeepSeek").defaultModel)
+        assertEquals("gpt-6.3-astra:free", preset("Experiential Astra").defaultModel)
+        assertTrue(ProviderStore.isEliteMainModel("gpt-6.3-astra:free"))
+        assertTrue(ProviderStore.isEliteMainModel("deepseek/deepseek-v4.1-flash-1214"))
+        assertFalse(ProviderStore.isEliteMainModel("openai/gpt-oss-120b"))
+        assertFalse(ProviderStore.isEliteMainModel("nvidia/nemotron-3-ultra-550b-a55b:free"))
+        assertFalse(ProviderStore.isEliteMainModel("google/gemma-4-31b-it:free"))
+    }
 }
