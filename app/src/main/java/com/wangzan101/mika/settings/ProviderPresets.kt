@@ -119,7 +119,6 @@ object ProviderPresets {
         // khi 429/503 (FailoverChatModel), không lấy nhiều nick lách hạn mức một nhà.
         ProviderPreset("dl.new DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.dl.new/v1",
             caps(context = 1_000_000), familyTokens = listOf("deepseek"),
-            reasoningLevels = listOf("none", "low", "high", "max"),
             preferredTokens = listOf("deepseek-v4.1-flash-1214", "deepseek"),
             defaultModel = "deepseek/deepseek-v4.1-flash-1214"),
         ProviderPreset("Token Harbor DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://tokenharbor.ai/v1",
