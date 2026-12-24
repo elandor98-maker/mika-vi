@@ -198,14 +198,14 @@ class ModelOptionsTest {
             "deepseek/deepseek-v4.1-flash:free",
             pick("OpenRouter", listOf(ListedModel("anthropic/claude-sonnet-4.5"), ListedModel("deepseek/deepseek-v4.1-flash:free"))),
         )
-        // Có model khôn free thì model tí hon (liquid/lfm) không bao giờ được tự chọn làm chính
+        // Chỉ model xịn được tự chọn làm chính: Astra 6.3 thắng DeepSeek V4, cả hai thắng rác
         assertEquals(
-            "nvidia/nemotron-3-ultra-550b-a55b:free",
-            pick("OpenRouter", listOf("liquid/lfm-3-1.7b:free", "google/gemma-4-31b-it:free", "nvidia/nemotron-3-ultra-550b-a55b:free").map { ListedModel(it) }),
+            "openai/gpt-6.3-astra",
+            pick("OpenRouter", listOf("liquid/lfm-3-1.7b:free", "deepseek/deepseek-v4.1-flash:free", "openai/gpt-6.3-astra").map { ListedModel(it) }),
         )
         assertEquals(
-            "google/gemma-4-31b-it:free",
-            pick("OpenRouter", listOf("liquid/lfm-3-1.7b:free", "google/gemma-4-31b-it:free").map { ListedModel(it) }),
+            "deepseek/deepseek-v4.1-flash:free",
+            pick("OpenRouter", listOf("liquid/lfm-3-1.7b:free", "deepseek/deepseek-v4.1-flash:free").map { ListedModel(it) }),
         )
         // Hãng không có preferredTokens: hành vi y như cũ (theo họ + phiên bản)
         assertEquals(emptyList<String>(), preset("DeepSeek").preferredTokens)
