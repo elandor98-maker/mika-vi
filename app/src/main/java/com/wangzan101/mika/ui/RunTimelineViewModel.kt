@@ -359,9 +359,9 @@ class RunTimelineViewModel(
                     is JsonPrimitive -> {
                         val raw = el.contentOrNull ?: el.toString()
                         when (key) {
-                            "content" -> { lines += "$indentĐã đọc nội dung (${raw.length} ký tự, không đổ ra đây cho đỡ rác)"; return }
-                            "command" -> { lines += "$indentViệc đã làm trong hộp cát phụ: " + raw.replace(Regex("\\s+"), " ").take(140) + if (raw.length > 140) "…" else ""; return }
-                            "output" -> { lines += "$indentKết quả thấy được:\n" + raw.take(800) + if (raw.length > 800) "\n…(đã rút gọn)" else ""; return }
+                            "content" -> { lines += "${indent}Đã đọc nội dung (${raw.length} ký tự, không đổ ra đây cho đỡ rác)"; return }
+                            "command" -> { lines += "${indent}Việc đã làm trong hộp cát phụ: " + raw.replace(Regex("\\s+"), " ").take(140) + if (raw.length > 140) "…" else ""; return }
+                            "output" -> { lines += "${indent}Kết quả thấy được:\n" + raw.take(800) + if (raw.length > 800) "\n…(đã rút gọn)" else ""; return }
                         }
                         val shown = when {
                             key == "ok" -> if (raw == "true") "Xong" else "Chưa xong"
