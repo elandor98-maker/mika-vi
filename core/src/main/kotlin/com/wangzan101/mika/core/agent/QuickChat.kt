@@ -48,6 +48,7 @@ object TaskClassifier {
         "đặt lịch", "đặt bàn", "đặt vé", "đặt hàng", "mua hộ", "thanh toán hộ",
         "cài đặt ứng dụng", "gỡ ứng dụng", "xoá ứng dụng", "xóa ứng dụng", "tải ứng dụng", "cài app", "mở app", "vào app",
         "vào chat", "kéo lên", "kéo xuống", "cuộn lên", "cuộn xuống", "đọc đi", "xem đi", "kiểm tra", "hoàn thiện", "tách ra",
+        "tiếp tục", "típ tục", "làm tiếp", "làm típ", "làm đi", "làm cho xong", "sao dừng", "đừng dừng", "chạy test",
         "tăng âm lượng", "giảm âm lượng", "báo thức", "hẹn giờ", "phát nhạc", "dừng nhạc",
         "chụp màn hình", "quay màn hình", "lưu số", "tìm đường", "chỉ đường", "dẫn đường",
         "open ", "turn on", "turn off", "send ", "call ", "tap ", "swipe ", "install ", "uninstall ",
