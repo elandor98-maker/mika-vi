@@ -38,6 +38,8 @@ object TaskClassifier {
     /** Dấu hiệu nhờ làm hộ rõ ràng — có nó thì câu «làm sao» vẫn là việc hành động. */
     private val DO_IT_CUES = listOf(
         "giúp a", "giúp anh", "giúp em", "giúp tôi", "hộ a", "hộ anh", "hộ em", "làm hộ", "do it for me",
+        // Anh giục làm tiếp nhiệm vụ đang dở (25/12/2026): luôn là việc hành động, cấm rơi đường chat suông.
+        "tiếp tục", "típ tục", "làm tiếp", "làm típ", "làm đi", "làm cho xong", "sao dừng", "đừng dừng", "chạy test",
     )
 
     /** Động từ hành động lên điện thoại/ứng dụng (viết thường, đã đệm khoảng trắng hai đầu khi so). */
@@ -45,6 +47,7 @@ object TaskClassifier {
         "mở ", "bật ", "tắt ", "gửi ", "gọi ", "chụp ", "bấm ", "nhấn ", "vuốt ", "lướt ",
         "đặt lịch", "đặt bàn", "đặt vé", "đặt hàng", "mua hộ", "thanh toán hộ",
         "cài đặt ứng dụng", "gỡ ứng dụng", "xoá ứng dụng", "xóa ứng dụng", "tải ứng dụng", "cài app", "mở app", "vào app",
+        "vào chat", "kéo lên", "kéo xuống", "cuộn lên", "cuộn xuống", "đọc đi", "xem đi", "kiểm tra", "hoàn thiện", "tách ra",
         "tăng âm lượng", "giảm âm lượng", "báo thức", "hẹn giờ", "phát nhạc", "dừng nhạc",
         "chụp màn hình", "quay màn hình", "lưu số", "tìm đường", "chỉ đường", "dẫn đường",
         "open ", "turn on", "turn off", "send ", "call ", "tap ", "swipe ", "install ", "uninstall ",
@@ -79,10 +82,14 @@ object TaskClassifier {
 
     private val ACTION_NEEDED_PHRASES = listOf(
         "cần mở", "phải mở", "cần vào ứng dụng", "cần dùng ứng dụng", "cần truy cập", "không thể tự mở",
-        "không có quyền truy cập", "cần tra cứu", "cần tìm kiếm", "không có dữ liệu thời gian thực",
+        "không có quyền truy cập", "chưa có quyền", "không có quyền", "quyền điều khiển", "không điều khiển được",
+        "chưa điều khiển", "không mở được", "không vào được", "không đọc được", "không chạm được",
+        "không có công cụ", "thiếu công cụ", "cần tra cứu", "cần tìm kiếm", "không có dữ liệu thời gian thực",
         "dữ liệu thời gian thực", "không thể truy cập internet", "tôi không thể duyệt web",
         "i need to open", "need to open the", "i don't have real-time", "real-time data", "need to search",
         "i can't browse", "cannot access the internet", "no internet access",
+        "no permission", "don't have permission", "do not have permission", "can't control", "cannot control",
+        "no access to the phone", "don't have access", "do not have access",
     )
 }
 
