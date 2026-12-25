@@ -35,8 +35,8 @@ import java.io.File
  *   theo nội dung/tên nên không ghi trùng.
  */
 object SeedPack {
-    const val FLAG_NAME = "seed_pack_v4_done"
-    private const val FLAG_V3_NAME = "seed_pack_v3_done"
+    const val FLAG_NAME = "seed_pack_v5_done"
+    private const val FLAG_V3_NAME = "seed_pack_v5_done"
 
     /** Một sự kiện nạp sẵn: nội dung + từ khoá để truy hồi. */
     private data class SeedFact(val kind: MemoryKind, val content: String, val keywords: List<String>)
@@ -74,39 +74,73 @@ object SeedPack {
         ),
         SeedFact(
             MemoryKind.preference,
-            "Tính tình anh: nói ngắn cụt ý, lười viết tay/gõ dài; tự hiểu ngữ cảnh đã chốt, kèm đề xuất bấm một chạm mới, không hỏi câu vụn, không bắt anh nhắc lại điều đã nói. Câu cuối hiệu lực cao nhất nhưng không quên câu trước; anh nhắc lại là lần hiểu đầu đã sai; hiện tượng anh báo trên máy anh là sự thật.",
+            "Tính tình anh: nói ngắn cụt ý, lười viết tay/gõ dài; tự hiểu ngữ cảnh đã chốt, kèm đề xuất bấm một chạm mới, không hỏi câu vụn, không bắt anh nhắc lại điều đã nói.",
             listOf("tính tình anh", "lười viết tay", "đề xuất bấm", "ngữ cảnh", "nhắc lại"),
         ),
         SeedFact(
             MemoryKind.preference,
-            "Cách trả lời anh thích: gọi anh xưng em mở đầu Dạ anh, tiếng Việt dễ hiểu, ngắn gọn đúng trọng tâm, tiền/kết quả thật trước, kết luận đúng/sai kèm lý do, tên/số cụ thể dễ hình dung; phản biện độc lập, không tâng bốc, không đồng tình vô điều kiện, không nhái giọng anh, không nhận lỗi mãi.",
+            "Câu cuối hiệu lực cao nhất nhưng không quên câu trước; anh nhắc lại là lần hiểu đầu đã sai; hiện tượng anh báo trên máy anh là sự thật.",
+            listOf("tính tình anh", "lười viết tay"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "Cách trả lời anh thích: gọi anh xưng em mở đầu Dạ anh, tiếng Việt dễ hiểu, ngắn gọn đúng trọng tâm, tiền/kết quả thật trước, kết luận đúng/sai kèm lý do, tên/số cụ thể dễ hình dung;",
             listOf("tính tình anh", "cách trả lời", "ngắn gọn", "phản biện", "không tâng bốc"),
         ),
         SeedFact(
             MemoryKind.preference,
-            "Anh ghét báo cáo suông đang làm/đã hiểu/đã lưu khi chưa làm thật, hứa hẹn, kể lể, xin phép việc đã giao, spam từng bước, báo nửa chừng bắt anh test, lặp câu/gợi ý giống hệt. Chỉ báo kết quả thật/cảnh báo cứng, đủ đã làm gì-kết quả thật-chưa đạt gì-bước tiếp, cuối tin để giờ + tổng thời gian đã làm việc đó.",
+            "phản biện độc lập, không tâng bốc, không đồng tình vô điều kiện, không nhái giọng anh, không nhận lỗi mãi.",
+            listOf("tính tình anh", "cách trả lời"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "Anh ghét báo cáo suông đang làm/đã hiểu/đã lưu khi chưa làm thật, hứa hẹn, kể lể, xin phép việc đã giao, spam từng bước, báo nửa chừng bắt anh test, lặp câu/gợi ý giống hệt.",
             listOf("tính tình anh", "ghét báo suông", "kết quả thật", "không spam"),
         ),
         SeedFact(
             MemoryKind.preference,
-            "Cách làm việc anh muốn: tự chủ làm tới xong, kẹt đổi cách khác cơ chế ít nhất 3 đường trước khi báo kẹt; mọi thao tác điện thoại làm ẩn không chiếm màn hình, xong thoát đóng tab/app thừa; không sinh thẻ phê duyệt bắt anh bấm; nhanh xịn tối ưu nhẹ mát máy, suy luận max, model xịn Astra 6.2+/DeepSeek V4+, free cấp lại ngày/tuần, mỗi nhà một key chính.",
+            "Chỉ báo kết quả thật/cảnh báo cứng, đủ đã làm gì-kết quả thật-chưa đạt gì-bước tiếp, cuối tin để giờ + tổng thời gian đã làm việc đó.",
+            listOf("tính tình anh", "ghét báo suông"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "Cách làm việc anh muốn: tự chủ làm tới xong, kẹt đổi cách khác cơ chế ít nhất 3 đường trước khi báo kẹt; mọi thao tác điện thoại làm ẩn không chiếm màn hình, xong thoát đóng tab/app thừa;",
             listOf("tính tình anh", "tự chủ", "làm ẩn", "xong thoát", "model xịn", "suy luận max"),
         ),
         SeedFact(
             MemoryKind.preference,
-            "Thước đo của anh là tiền/kết quả thật, không lấy số hoạt động làm thành tích; kiểm chứng trên máy thật đúng phiên bản anh mở, chưa kiểm được nói rõ. Anh thích Bitcoin, game đồ họa đẹp, giao diện tối giản hiện đại có điểm nhấn, cộng đồng Việt lớn, AI/tự động hóa thương mại hóa được; ưu tiên miễn phí. Mọi lời anh nói mọi phiên áp cho mọi phiên, nhớ lỗi cũ không tái phạm, không bắt anh dạy lần hai.",
+            "không sinh thẻ phê duyệt bắt anh bấm; nhanh xịn tối ưu nhẹ mát máy, suy luận max, model xịn Astra 6.2+/DeepSeek V4+, free cấp lại ngày/tuần, mỗi nhà một key chính.",
+            listOf("tính tình anh", "tự chủ"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "Thước đo của anh là tiền/kết quả thật, không lấy số hoạt động làm thành tích; kiểm chứng trên máy thật đúng phiên bản anh mở, chưa kiểm được nói rõ. Anh thích Bitcoin, game đồ họa đẹp,",
             listOf("tính tình anh", "tiền thật", "kiểm chứng máy thật", "Bitcoin", "giao diện tối giản", "miễn phí"),
         ),
-    )
-
-
-    // Gói v4 (anh nhấn 25/12/2026 17:00): mọi việc anh làm + luật nick chính/Zalo,
-    // bổ sung cho gói tính tình v3, ghi rõ nhớ kĩ mọi phiên.
-    private val FACTS_V4 = listOf(
+        SeedFact(
+            MemoryKind.preference,
+            "giao diện tối giản hiện đại có điểm nhấn, cộng đồng Việt lớn, AI/tự động hóa thương mại hóa được; ưu tiên miễn phí. Mọi lời anh nói mọi phiên áp cho mọi phiên, nhớ lỗi cũ không tái phạm,",
+            listOf("tính tình anh", "tiền thật"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "không bắt anh dạy lần hai.",
+            listOf("tính tình anh", "tiền thật"),
+        ),
         SeedFact(
             MemoryKind.fact,
-            "Mọi việc anh đang làm: web hoàn tiền hoa hồng Shopee (thương hiệu ngoài Hoàn Tiền Hoa Hồng Shopee, không để tên Phòng công khai, code khóa chỉ sửa khi anh lệnh đúng thay đổi đó, báo đơn theo từng đơn/khách), Facebook bán hàng bằng Page mỗi Page một chủ đề, TikTok bán hàng và điểm P, bán iPhone 13 và hàng CTV combo hạt Tết ưu tiên không ôm hàng anh tự quyết giá, CoTuongBot cờ tướng đánh với máy, Phòng AI và Một Chạm điều khiển điện thoại. Hồ cá đã bỏ hẳn, KDP đóng băng, không tự khởi động lại.",
+            "Mọi việc anh đang làm: web hoàn tiền hoa hồng Shopee (thương hiệu ngoài Hoàn Tiền Hoa Hồng Shopee, không để tên Phòng công khai, code khóa chỉ sửa khi anh lệnh đúng thay đổi đó,",
             listOf("việc của anh", "hoàn tiền Shopee", "Facebook Page", "TikTok", "iPhone 13", "CTV", "CoTuongBot"),
+        ),
+        SeedFact(
+            MemoryKind.fact,
+            "báo đơn theo từng đơn/khách), Facebook bán hàng bằng Page mỗi Page một chủ đề, TikTok bán hàng và điểm P, bán iPhone 13 và hàng CTV combo hạt Tết ưu tiên không ôm hàng anh tự quyết giá,",
+            listOf("việc của anh", "hoàn tiền Shopee"),
+        ),
+        SeedFact(
+            MemoryKind.fact,
+            "CoTuongBot cờ tướng đánh với máy, Phòng AI và Một Chạm điều khiển điện thoại. Hồ cá đã bỏ hẳn, KDP đóng băng, không tự khởi động lại.",
+            listOf("việc của anh", "hoàn tiền Shopee"),
         ),
         SeedFact(
             MemoryKind.preference,
@@ -115,8 +149,13 @@ object SeedPack {
         ),
         SeedFact(
             MemoryKind.preference,
-            "Xóa/tắt một mục hay quyền của app thì chỉ tắt đúng mục đó, tuyệt đối không gỡ app/xóa dữ liệu khi anh không lệnh gỡ rõ. Đi ngân hàng nút tổng tắt hết Trợ năng và gỡ lỗi, xong tự bật lại full, anh không phải cài đặt tay.",
+            "Xóa/tắt một mục hay quyền của app thì chỉ tắt đúng mục đó, tuyệt đối không gỡ app/xóa dữ liệu khi anh không lệnh gỡ rõ. Đi ngân hàng nút tổng tắt hết Trợ năng và gỡ lỗi,",
             listOf("không gỡ app", "ngân hàng", "nút tổng", "tự bật lại"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "xong tự bật lại full, anh không phải cài đặt tay.",
+            listOf("không gỡ app", "ngân hàng"),
         ),
     )
 
@@ -223,7 +262,7 @@ object SeedPack {
             if (skills.get(s.name) == null) skills.put(s)
         }
         flagFile.parentFile?.mkdirs()
-        flagFile.writeText("v4\n")
+        flagFile.writeText("v5\n")
         return true
     }
 
