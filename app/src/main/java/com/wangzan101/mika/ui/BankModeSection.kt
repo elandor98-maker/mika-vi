@@ -50,7 +50,7 @@ internal fun bankOffSummary(result: BankOffResult): List<String> {
     return listOf(
         if (result.turnedOffCount > 0) "✓ Đã tắt TẤT CẢ Trợ năng (${result.turnedOffCount} dịch vụ, kể cả bot cờ)"
         else "• Không còn dịch vụ Trợ năng nào đang bật",
-        line("Tùy chọn nhà phát triển", result.developerOptions),
+        line("Tùy chọn nhà phát triển + gỡ lỗi USB/không dây", result.developerOptions),
     )
 }
 
@@ -100,13 +100,17 @@ fun BankModeSettings() {
         ListRow(null, "Tùy chọn nhà phát triển") {
             if (devOn) RowValue("Đang bật", ValueTone.Ok) else RowValue("Đang tắt")
         }
+        ListRow(null, "Gỡ lỗi không dây") {
+            if (DeveloperSettings.wirelessDebugging(context.contentResolver)) RowValue("Đang bật", ValueTone.Ok)
+            else RowValue("Đang tắt")
+        }
     }
     FooterNote(
-        "Cảnh báo: bật Trợ năng + Tùy chọn nhà phát triển thì app ngân hàng thường chặn không cho vào. " +
-            "Đi ngân hàng thì tắt cả hai (nút «Đi ngân hàng» dưới đây), rồi đóng hẳn app ngân hàng " +
+        "Cảnh báo: bật Trợ năng, Tùy chọn nhà phát triển hoặc gỡ lỗi không dây thì app ngân hàng thường chặn không cho vào. " +
+            "Đi ngân hàng thì tắt hết (nút «Đi ngân hàng» dưới đây), rồi đóng hẳn app ngân hàng " +
             "(vuốt khỏi danh sách app gần đây) và mở lại. Tuyệt đối không gỡ Phòng AI — gỡ là mất " +
-            "dữ liệu và key đã lưu. Vuốt Phòng AI khỏi danh sách app gần đây cũng tự tắt quyền, " +
-            "mở lại Phòng AI app sẽ tự bật lại.",
+            "dữ liệu và key đã lưu. Tắt là tắt bền: xong ngân hàng bấm «Bật lại quyền ngay» " +
+            "(hoặc ô Đi ngân hàng) mới khôi phục, mở lại app không tự bật.",
     )
     MikaButton(
         "Mở cài đặt Trợ năng của Phòng AI", { openAccessibilitySettings(context) },
@@ -178,7 +182,7 @@ fun BankModeSettings() {
             title = { Text("Tắt TẤT CẢ Trợ năng để đi ngân hàng?") },
             text = {
                 Text(
-                    "App sẽ tắt TẤT CẢ dịch vụ Trợ năng một phát (Phòng AI, Một Chạm, bot cờ và mọi dịch vụ khác) cùng Tùy chọn nhà phát triển, khỏi tìm gạt từng cái. Bấm bật lại sẽ khôi phục đúng các dịch vụ đã tắt.",
+                    "App sẽ tắt TẤT CẢ dịch vụ Trợ năng một phát (Phòng AI, Một Chạm, bot cờ và mọi dịch vụ khác) cùng Tùy chọn nhà phát triển và gỡ lỗi USB/không dây, khỏi tìm gạt từng cái. Xong ngân hàng bấm bật lại sẽ khôi phục đúng các dịch vụ đã tắt.",
                 )
             },
             confirmButton = {
