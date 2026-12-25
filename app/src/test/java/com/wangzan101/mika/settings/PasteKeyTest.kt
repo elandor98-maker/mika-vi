@@ -2,6 +2,7 @@ package com.wangzan101.mika.settings
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Ô dán key v3.3: nhận diện hãng từ tiền tố key. */
@@ -12,6 +13,12 @@ class PasteKeyTest {
         assertEquals("Gemini", PasteKey.presetFor("AIzaSyAbc")?.label)
         assertEquals("Cerebras", PasteKey.presetFor("csk-abc123")?.label)
         assertEquals("OpenAI", PasteKey.presetFor("sk-proj-abc")?.label)
+        // BazaarLink «sk-bl-» phải thắng «sk-» chung (lỗi thật 25/12/2026)
+        assertEquals("BazaarLink DeepSeek", PasteKey.presetFor("sk-bl-abc123")?.label)
+        assertEquals(
+            listOf("BazaarLink DeepSeek"),
+            PasteKey.candidatesFor("sk-bl-abc123", setOf("Xingchi Astra")).map { it.label },
+        )
     }
 
     /** Key Gemini đời mới (AI Studio phát từ 2026-05-28) bắt đầu bằng «AQ.» — vẫn phải nhận là Gemini, đúng kiểu và đúng địa chỉ. */
@@ -32,18 +39,16 @@ class PasteKeyTest {
     }
 
     @Test fun genericSkUsesExistingXingchiWhenOpenAiNotConnected() {
-        assertEquals(
-            listOf("Xingchi Astra"),
-            PasteKey.candidatesFor("sk-abc123", setOf("Xingchi Astra")).map { it.label },
-        )
-        assertEquals(
-            listOf("OpenAI"),
-            PasteKey.candidatesFor("sk-abc123", setOf("Xingchi Astra", "OpenAI")).map { it.label },
-        )
-        assertEquals(
-            listOf("OpenAI"),
-            PasteKey.candidatesFor("sk-abc123", emptySet()).map { it.label },
-        )
+        // Nhà đầu tiên vẫn theo luật cũ, nhưng key «sk-» chung phải có nhà dự phòng để thử
+        // tiếp khi nhà đầu từ chối — không dừng ở Xingchi/OpenAI rồi báo key hỏng.
+        assertEquals("Xingchi Astra", PasteKey.candidatesFor("sk-abc123", setOf("Xingchi Astra")).first().label)
+        assertEquals("OpenAI", PasteKey.candidatesFor("sk-abc123", setOf("Xingchi Astra", "OpenAI")).first().label)
+        assertEquals("OpenAI", PasteKey.candidatesFor("sk-abc123", emptySet()).first().label)
+        val labels = PasteKey.candidatesFor("sk-abc123", setOf("Xingchi Astra")).map { it.label }
+        assertEquals(labels.distinct(), labels)
+        assertTrue("BazaarLink DeepSeek" in labels)
+        assertTrue("Token Harbor DeepSeek" in labels)
+        assertTrue(labels.size > 3)
     }
 
     @Test fun unknownPrefixesAreNotGuessed() {
