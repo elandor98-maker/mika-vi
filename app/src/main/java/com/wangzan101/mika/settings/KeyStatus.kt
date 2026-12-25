@@ -45,7 +45,45 @@ data class KeyLinkStatus(
     val lastErrorAtMs: Long = 0L,
     /** Bị bỏ qua (cooldown) đến thời điểm này (epoch ms); 0 = không bị bỏ qua. */
     val cooldownUntilMs: Long = 0L,
+    /** Số lần key này chạy ngon / sập thật (chấm điểm chọn key, 26/12/2026). */
+    val servedCount: Int = 0,
+    val failCount: Int = 0,
+    /** Tổng thời gian các lần chạy ngon (ms) để tính tốc độ trung bình. */
+    val servedLatencyMs: Long = 0L,
 )
+
+/** Hạng khôn của model theo tên: Astra 6.3 > 6.2 > DeepSeek V4.1/V4 > Claude mạnh > còn lại. */
+fun modelTierScore(model: String): Int {
+    val m = model.lowercase()
+    return when {
+        "6.3" in m && "astra" in m -> 100
+        "6.2" in m && "astra" in m -> 92
+        "astra" in m -> 84
+        "deepseek" in m && ("v4.1" in m || "v4-1" in m) -> 88
+        "deepseek" in m && "v4" in m -> 84
+        "claude" in m && ("opus" in m || "sonnet" in m) -> 86
+        "claude" in m -> 70
+        else -> 40
+    }
+}
+
+/**
+ * Điểm chọn key chạy trước (anh hỏi 26/12/2026: nhiều model sao biết key nào thông minh):
+ * hạng model là nền, cộng tỉ lệ chạy ngon thật và tốc độ đo được; key chưa có lịch sử
+ * giữ điểm nền để được thử, key sập nhiều/từ từ bị đẩy xuống cuối hàng (không loại bỏ).
+ */
+fun keyScore(status: KeyLinkStatus?, model: String): Double {
+    var score = modelTierScore(model).toDouble()
+    val s = status ?: return score
+    val total = s.servedCount + s.failCount
+    if (total > 0) score += (s.servedCount.toDouble() / total) * 30.0 - 15.0
+    if (s.servedCount > 0) {
+        val avgSec = s.servedLatencyMs.toDouble() / s.servedCount / 1000.0
+        score += (20.0 - avgSec).coerceIn(-10.0, 15.0)
+    }
+    if (s.lastErrorKind == "Auth" || s.lastErrorKind == "SignInExpired") score -= 200.0
+    return score
+}
 
 /** Tên ngắn của một lỗi mô hình để lưu vào [KeyLinkStatus.lastErrorKind]; lỗi lạ gom vào "Other". */
 fun keyErrorKind(e: ModelError): String = when (e) {
