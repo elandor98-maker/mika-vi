@@ -50,6 +50,16 @@ class QuickChatTest {
         assertFalse(TaskClassifier.needsPhoneAction("Thủ đô của Pháp là Paris."))
     }
 
+    @Test fun foregroundGiveUpIsNotAFinalAnswer() {
+        // Nguyên văn anh báo 12:00 25/12/2026 (Phòng AI 3.25 dừng vì foreground unknown).
+        assertTrue(TaskClassifier.foregroundGiveUp(
+            "Chưa hoàn thành. Không xác nhận được ứng dụng nào đang ở phía trước, nên không làm gì thêm. Hãy thử lại, hoặc mở ứng dụng đích trước."))
+        assertTrue(TaskClassifier.needsPhoneAction("Không xác nhận được ứng dụng nào đang ở phía trước."))
+        assertTrue(TaskClassifier.foregroundGiveUp("I cannot confirm which app is in the foreground, so I stopped."))
+        assertFalse(TaskClassifier.foregroundGiveUp("Đã mở Đồng hồ, giờ là 12:00."))
+        assertFalse(TaskClassifier.foregroundGiveUp("Thủ đô của Pháp là Paris."))
+    }
+
     @Test fun cappedTurnsDropsOldestFirstAndKeepsNewest() {
         val turns = (1..6).map { Turn("câu $it", "đáp ".repeat(200) + it, "succeeded") }
         val kept = Conversation.cappedTurns(turns, maxTokens = 400)

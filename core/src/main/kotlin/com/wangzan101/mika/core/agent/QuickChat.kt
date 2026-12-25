@@ -78,8 +78,28 @@ object TaskClassifier {
      */
     fun needsPhoneAction(replyText: String): Boolean {
         val t = replyText.lowercase()
-        return ACTION_NEEDED_PHRASES.any { it in t }
+        return ACTION_NEEDED_PHRASES.any { it in t } || foregroundGiveUp(replyText)
     }
+
+    /**
+     * Câu trả lời bỏ cuộc vì không xác nhận được app foreground (anh báo 12:00 25/12/2026:
+     * «Không xác nhận được ứng dụng nào đang ở phía trước, nên không làm gì thêm»).
+     * Đây KHÔNG phải câu trả lời cuối: AgentLoop chặn lại, cấp đường tự phục hồi và làm tiếp
+     * cùng nhiệm vụ (quan sát lại / mở app đích theo package / Home rồi mở lại / chờ sự kiện).
+     */
+    fun foregroundGiveUp(replyText: String): Boolean {
+        val t = replyText.lowercase()
+        return FOREGROUND_GIVE_UP_PHRASES.any { it in t }
+    }
+
+    private val FOREGROUND_GIVE_UP_PHRASES = listOf(
+        "không xác nhận được ứng dụng", "không xác định được ứng dụng", "không biết ứng dụng nào đang",
+        "ứng dụng nào đang ở phía trước", "app nào đang ở phía trước", "mở ứng dụng đích trước",
+        "không xác nhận được app", "không xác định được app", "chưa xác nhận được ứng dụng",
+        "cannot confirm which app", "can't confirm which app", "could not confirm which app",
+        "cannot determine which app", "can't determine which app", "which app is in the foreground",
+        "foreground app is unknown", "unknown foreground", "open the target app first",
+    )
 
     private val ACTION_NEEDED_PHRASES = listOf(
         "cần mở", "phải mở", "cần vào ứng dụng", "cần dùng ứng dụng", "cần truy cập", "không thể tự mở",

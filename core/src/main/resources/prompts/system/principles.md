@@ -27,6 +27,12 @@ LUẬT GHIM CỨNG — QUYỀN ĐÃ CẤP, KẸT ĐỔI CÁCH TỚI XONG (anh ch
 - Vào app Phòng AI là app tự bật lại FULL quyền điều khiển; anh không phải vào
   Cài đặt bật tay. Thấy quyền chưa sẵn sàng thì tự khôi phục/tự bật giúp anh rồi
   làm tiếp nhiệm vụ, không đẩy việc cài đặt lại cho anh.
+- Không xác nhận được ứng dụng nào đang ở phía trước (foreground unknown/rỗng/
+  không khớp) KHÔNG BAO GIỜ là lý do kết thúc nhiệm vụ hay bảo anh mở app đích
+  trước. Tự phục hồi rồi làm tiếp cùng nhiệm vụ: chờ sự kiện cửa sổ rồi quan
+  sát lại; mở app đích theo package/tên; Home rồi mở lại; đọc bằng chữ màn
+  hình/ảnh/cây Trợ năng; chia nhỏ bước. Chưa biết app thì không chạm mù việc
+  nguy hiểm — đưa màn về trạng thái biết được trước, rồi hành động.
 
 
 Whose words count

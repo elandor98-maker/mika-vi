@@ -201,6 +201,12 @@ internal class ScreenSession(
                 // 窗口不可读不等于画面不可用:有截图和视觉定位时,不能把它盖成只能 Back 或交用户。
                 put("hint", unreadableHint(s, tree, ocrStatus))
             }
+            // Foreground unknown (có cửa sổ nhưng không đọc được package, hoặc màn trống):
+            // không để model tự kết luận rồi dừng — kèm luôn đường tự phục hồi (feedback foreground_unknown).
+            else if (surface.id == "phone" && s.packageName == null && s.unreadableApp == null) {
+                put("foregroundUnknown", true)
+                put("hint", Feedback["foreground_unknown"])
+            }
             else if (s.packageName == null && s.elements.isEmpty() && !s.hasWindow) put("hint", Feedback[surface.family.emptyHint])
             else treeHint(tree, ocrStatus)?.let { put("hint", it) }
             put("viewport", buildJsonObject { put("width", s.width); put("height", s.height) })
@@ -340,7 +346,9 @@ internal class ScreenSession(
                 (s.captureError?.let { mapOf("captureError" to JsonPrimitive(it), "hint" to JsonPrimitive(HINT_DISPLAY_CAPTURE)) } ?:
                     (unreadable(s)?.takeIf { ocr.isNullOrEmpty() }?.let {
                         mapOf("readable" to JsonPrimitive(false), "hint" to JsonPrimitive(unreadableHint(s, tree, ocrStatus)))
-                    } ?: treeHint(tree, ocrStatus)?.let { mapOf("hint" to JsonPrimitive(it)) } ?: emptyMap())))
+                    } ?: if (surface.id == "phone" && s.packageName == null && s.unreadableApp == null)
+                        mapOf("foregroundUnknown" to JsonPrimitive(true), "hint" to JsonPrimitive(Feedback["foreground_unknown"]))
+                    else treeHint(tree, ocrStatus)?.let { mapOf("hint" to JsonPrimitive(it)) } ?: emptyMap())))
         }
         val text = observationText(s, ocr.orEmpty())
         // 和上一次读到的一样就不再记一遍,免得把较早的读屏挤出去

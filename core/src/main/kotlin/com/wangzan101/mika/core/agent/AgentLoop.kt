@@ -518,6 +518,9 @@ class AgentLoop(
         var languageNudged = false
         // 工具调用漏成文字的回复刚退回过一次(见 [LeakedToolCall]);正常调了工具就重新算
         var leakNudged = false
+        // Bỏ cuộc vì foreground unknown: chặn câu trả lời cuối, bắt tự phục hồi (tối đa 2 lần liên tiếp;
+        // model gọi công cụ thật thì đếm lại từ đầu — xem chỗ reset sau khi có tool call).
+        var foregroundNudges = 0
         fun facts() = ReviewFacts(acted, paymentHandedOver || recorder.outwardActs > 0, recorder.lastChangeMark?.let { !tools.readSince(it) } == true)
         media.clear()
         gapsNudged = false
@@ -698,6 +701,19 @@ class AgentLoop(
                     refreshOffer()
                     continue
                 }
+                // Bỏ cuộc vì không xác nhận được app foreground KHÔNG phải câu trả lời cuối
+                // (anh chốt 25/12/2026): mở đủ công cụ điện thoại, nhắc đường tự phục hồi, làm tiếp.
+                if (foregroundNudges < 2 && TaskClassifier.foregroundGiveUp(text)) {
+                    foregroundNudges++
+                    reducedTools = false
+                    toolsEscalated = true
+                    emit(RunEvent.State(now(), "foreground_unknown_recovery", ""))
+                    history += ctx.notice("foreground_unknown",
+                        Feedback["foreground_unknown"] +
+                            " Continue the same task now with your tools; do not repeat the previous message and do not end the task for this reason.")
+                    refreshOffer()
+                    continue
+                }
                 val before = beforeAccept(text)
                 if (before is BeforeAccept.Continue) {
                     history += ctx.notice(Feedback["before_accept_source"], before.note)
@@ -729,6 +745,7 @@ class AgentLoop(
             }
             emptyNudged = false
             leakNudged = false
+            foregroundNudges = 0
             acted = true
             // 回答之后又做了别的:那个回答算有了下文
             answered = null

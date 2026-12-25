@@ -69,8 +69,11 @@ Phòng AI's screen is empty: no app is open on it yet. Start with phone_launch_a
 ## empty_page
 No web page is open yet. Open one with web_navigate; this is not a fault.
 
+## foreground_unknown
+The foreground app could not be confirmed from this read (currentApp is empty). This is a recoverable state, never a reason to end the task or ask the user to open the target app. Do not tap blindly while the app is unknown if the action could be dangerous; first bring the screen back to a known state, in this order until one works: (1) wait briefly for a window event (phone_event / phone_wait) and observe again — splash and transition windows usually settle; (2) launch the target app directly by its known package (phone_launch_app; find the package with phone_list_apps if needed) and observe; (3) go Home (phone_system_command / back) then launch the target app again and observe; (4) read the screen another way — visibleText/OCR, screenshot or phone_find_visually, phone_query on the accessibility tree. Then continue the same task. Only after at least 3 of these genuinely different routes have failed may you report being stuck, listing each route tried.
+
 ## unreadable_window
-{{app}} is open in the foreground, but its window cannot be read right now (a secure, splash or special window, or one shown elsewhere). The app did launch: do not launch it again. Wait a moment and look once more; if it is still unreadable, press back once, and if that does not help, call hand_to_user.
+{{app}} is open in the foreground, but its window cannot be read right now (a secure, splash or special window, or one shown elsewhere). The app did launch. Recover by yourself and continue the same task, in this order until one works: (1) wait for a window event and observe again; (2) work from visibleText/OCR, a screenshot or phone_find_visually instead of the tree; (3) press back once and observe; (4) go Home, relaunch {{app}} by package, and observe. Do not end the task or call hand_to_user just because the window is unreadable; hand over only a step that truly needs the user (sign-in, captcha, payment, protected content).
 
 ## unreadable_window.fallback
 {{app}} is open in the foreground, but its window cannot be read right now; do not launch it again. {{fallback}}
@@ -82,7 +85,7 @@ The accessibility tree is missing much of this screen (treeQuality), and observi
 {{tree_poor}} For a control without text (an icon, a picture, an input box), call phone_find_visually (one target, quick); to type into a box, give phone_type_text its point, or name the box in element and it is found by sight. Call phone_describe only when you cannot tell what the page is: it reads the whole screen and is slow.
 
 ## tree_poor.no_text
-The accessibility tree is missing this screen and no text could be read from its picture either (ocr: {{ocr}}). If it was still loading, wait a moment and observe once more; otherwise work from the screenshot if one is attached, or call hand_to_user.
+The accessibility tree is missing this screen and no text could be read from its picture either (ocr: {{ocr}}). Recover and continue: wait for a window event and observe again; work from the screenshot if one is attached or phone_find_visually; if the foreground is unknown, launch the target app by package (Home first if needed) and observe. Do not end the task for this alone.
 
 ## tree_poor.no_text.visual
 The accessibility tree is missing this screen and no text could be read from its picture either (ocr: {{ocr}}), so there is nothing to tap by ref or text. Find what you need (an input box, a button, an icon) with phone_find_visually, one target per call, and tap the @vN it returns; to type into a box, name it in phone_type_text's element and it is found by sight. Call phone_describe only when you cannot tell what the page is.
@@ -491,7 +494,7 @@ The text was entered but could not be read back to confirm it; check the screen 
 Enter was not pressed. {{switch}}
 
 ## screen.blank
-Nothing readable is on the screen. Wait and look again; if it stays empty, go back once, and if that does not help, call hand_to_user. Do not relaunch an app that is already open.
+Nothing readable is on the screen. Recover and continue the same task: wait for a window event and observe again; go back once and observe; go Home and launch the target app by package, then observe. Do not end the task or call hand_to_user just because this read is blank.
 
 ## screen.loading
 The screen is changing and may still be loading. Observe once more after a bounded wait. Persistent animation or a timer alone does not mean loading: if the target is visible and identifiable, continue from a fresh observation rather than waiting repeatedly for the whole screen to stop.
@@ -500,7 +503,7 @@ The screen is changing and may still be loading. Observe once more after a bound
 This step needs the user ({{reason}}). Call hand_to_user with reason {{reason}}; do not try to fill it in yourself.
 
 ## screen.no_elements
-No readable elements. The app may still be loading: wait, then look again. If it stays empty the screen may be protected or blank: go back once, and if that does not help, call hand_to_user.
+No readable elements. The app may still be loading: wait for a window event, then observe again. If it stays empty, recover another way: back once and observe, Home then launch the target app by package, or read via visibleText/screenshot. Do not end the task for this alone; hand over only protected/sign-in/captcha/payment steps.
 
 ## screenshot_unavailable
 The screen could not be captured right now. Read the element list instead.
