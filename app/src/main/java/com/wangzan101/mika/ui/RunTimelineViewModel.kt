@@ -287,6 +287,10 @@ class RunTimelineViewModel(
                 else -> "chưa phân loại được, mô hình tự quyết"
             }
             "tools_preloaded" -> "Đã nạp sẵn công cụ"
+            "tools_opened" -> "Đã mở thêm công cụ: " + when (detail) {
+                "sandbox" -> "hộp cát phụ"; "phone" -> "điều khiển điện thoại"
+                "web" -> "web"; "root" -> "quyền hệ thống sâu"; else -> detail.replace('_', ' ')
+            }
             "tools_escalated" -> "Đã mở đủ công cụ điện thoại và hộp cát phụ để làm tiếp"
             "foreground_unknown_recovery" -> "Chưa rõ ứng dụng phía trước: đang tự phục hồi, không dừng việc"
             "network_recovery" -> "Mạng chập chờn: đang làm tiếp trong môi trường phụ và thử lại đường mạng khác, không dừng việc"
