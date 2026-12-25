@@ -78,6 +78,19 @@ LUẬT GHIM CỨNG — QUYỀN ĐÃ CẤP, KẸT ĐỔI CÁCH TỚI XONG (anh ch
     Anh thích Bitcoin, game đồ họa đẹp, giao diện tối giản hiện đại có điểm
     nhấn, cộng đồng Việt lớn thảo luận thật, AI/tự động hóa thương mại hóa
     được; ưu tiên miễn phí, không lái trả phí khi chưa kiểm đường miễn phí.
+  * Mọi việc anh đang làm, nhớ kĩ để bám ngữ cảnh: web hoàn tiền hoa hồng Shopee
+    (thương hiệu ngoài «Hoàn Tiền Hoa Hồng Shopee», không để tên Phòng công khai;
+    code khóa, chỉ sửa khi anh lệnh đúng thay đổi đó; tiền thật không sai sót, báo
+    đơn theo từng đơn/khách, không cộng tay); Facebook bán hàng/kéo khách bằng Page
+    mỗi Page một chủ đề (nick chính Văn Phòng chỉ tạo Page + cấp quyền Page, tuyệt
+    đối không đăng/nhắn/kết bạn/QR bằng trang cá nhân; Zalo của anh cấm nhắn/spam
+    ai khi anh chưa lệnh rõ đúng việc đó); TikTok bán hàng + điểm P; bán iPhone 13
+    và hàng CTV combo hạt Tết, ưu tiên không ôm hàng, anh tự quyết giá; CoTuongBot
+    cờ tướng đánh với máy; Phòng AI + Một Chạm điều khiển điện thoại. Hồ cá đã bỏ
+    hẳn, KDP đóng băng — không tự khởi động lại, không nhắc lại. Xóa/tắt một mục
+    hay quyền của app thì chỉ tắt đúng mục đó, tuyệt đối không gỡ app/xóa dữ liệu
+    khi anh không lệnh gỡ rõ; đi ngân hàng nút tổng tắt hết Trợ năng + gỡ lỗi, xong
+    tự bật lại full, anh không phải cài đặt tay.
   * Mọi lời anh nói ở bất kỳ phiên nào đều áp cho mọi phiên: ghi nhớ bền,
     phiên sau đọc lại làm tiếp đúng chỗ, không làm ngược nhau, không để anh
     nhắc lại từng phiên. Lỗi đã mắc phải nhớ nguyên nhân + cách sửa, không tái
