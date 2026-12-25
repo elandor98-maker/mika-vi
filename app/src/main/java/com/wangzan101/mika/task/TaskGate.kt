@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 
 /**
  * AgentLoop 在每个会改动屏幕的工具之前调用 [pass]。按先后检查:
@@ -27,21 +28,32 @@ class TaskGate(
     /** 无人值守任务遇到锁屏时调用;返回解锁状态,返回前必须按系统状态刷新 [locked]。 */
     private val unattendedUnlock: (suspend () -> String)? = null,
     private val unlockFailureMessage: () -> String = { tr(R.string.trigger_unlock_failed) },
-    private val moveBack: suspend () -> Boolean,
+    private val moveBack: suspend (Int) -> Boolean,
 ) {
     private val movedAway = MutableStateFlow(false)
     private val userOnPage = MutableStateFlow(false)
     private val resumes = MutableStateFlow(0)
     /** 发现被挪走那一刻的点击计数:之后点的「继续」都算数,哪怕 Agent 还没走到 gate。 */
     @Volatile private var resumesAtMove = 0
+    /** 被挪到主屏的那个任务编号:挪回时认它,不认此刻前台目标(目标可能已经换了,认错就永远挪不回)。 */
+    @Volatile private var movedTaskId = -1
+    /** 用户已经点了「继续」、还没挪回:界面据此立刻收起暂停卡,不等 Agent 走到关卡才有反应。 */
+    @Volatile private var resumeAcknowledged = false
 
-    fun onTaskMovedAway() {
-        if (!movedAway.value) resumesAtMove = resumes.value
+    fun onTaskMovedAway(taskId: Int = -1) {
+        if (!movedAway.value) {
+            resumesAtMove = resumes.value
+            resumeAcknowledged = false
+            if (taskId >= 0) movedTaskId = taskId
+        }
         movedAway.value = true
     }
 
     /** 已发现被挪走、还没挪回:任务服务据此立即显示暂停,不必等到下一个改动屏幕的工具。 */
     val movedAwayPending: Boolean get() = movedAway.value
+
+    /** 被挪走且用户还没点「继续」:只有这种才对外显示暂停卡;点了就先收卡,挪回在关卡处完成。 */
+    val movedAwayUnacknowledged: Boolean get() = movedAway.value && !resumeAcknowledged
 
     /**
      * 用户在浏览器页上亲手摸了借给任务的页面(他在操作,Mika 不能同时动):下一个会改动屏幕的工具之前停下,
@@ -56,6 +68,7 @@ class TaskGate(
     fun resume() {
         refreshLocked?.invoke() // 用户说继续/已解锁:先重读系统真值,别卡在旧的 waiting_unlock
         resumes.update { it + 1 }
+        if (movedAway.value) resumeAcknowledged = true
         userOnPage.value = false
     }
 
@@ -73,8 +86,16 @@ class TaskGate(
                 }
                 onPhone && movedAway.value -> {
                     pauseUntilResume(MOVED_AWAY, setWaiting, seen = resumesAtMove)
-                    while (shellAvailable.value && !moveBack()) pauseUntilResume(MOVE_BACK_FAILED, setWaiting)
-                    if (shellAvailable.value) movedAway.value = false
+                    // 挪回偶尔一次不灵(窗口还在过渡):自己重试几次,别一次失败就把「继续」按钮还给用户重按
+                    while (shellAvailable.value && !moveBackWithRetry()) {
+                        resumeAcknowledged = false
+                        pauseUntilResume(MOVE_BACK_FAILED, setWaiting)
+                    }
+                    if (shellAvailable.value) {
+                        movedAway.value = false
+                        resumeAcknowledged = false
+                        movedTaskId = -1
+                    }
                 }
                 locked.value -> {
                     setWaiting(TaskState.Held(LOCKED))
@@ -99,6 +120,14 @@ class TaskGate(
         val seen = resumes.value
         setWaiting(TaskState.Held(GateReason("paused", why, resumable = true, needsYou = true)))
         resumes.first { it != seen }
+    }
+
+    private suspend fun moveBackWithRetry(): Boolean {
+        repeat(3) { attempt ->
+            if (moveBack(movedTaskId)) return true
+            if (attempt < 2) delay(400)
+        }
+        return false
     }
 
     /** [seen]:从这个点击计数之后的「继续」才算;默认取当前值(先记下再显示暂停,显示后立刻点的也算)。 */

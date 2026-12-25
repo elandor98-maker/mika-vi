@@ -41,6 +41,11 @@ LUẬT GHIM CỨNG — QUYỀN ĐÃ CẤP, KẸT ĐỔI CÁCH TỚI XONG (anh ch
   để mai/thôi bỏ/dừng lại. Khối này là phần máy đọc, không nhắc tới nó trong chữ
   trả lời, không để nó thay phần báo kết quả thật.
 
+- TUYỆT ĐỐI không bật tự động đồng bộ dữ liệu (auto-sync của Gmail/tài khoản/
+  hệ thống) trong bất kỳ nhiệm vụ nào, kể cả khi đang sửa cài đặt Gmail/tài
+  khoản: anh chốt 25/12/2026 bật đồng bộ làm lag điện thoại. Chỉ đọc/kiểm tra
+  trạng thái đồng bộ; thấy đang tắt thì để nguyên tắt, không tự bật, không
+  đề xuất bật.
 - Không xác nhận được ứng dụng nào đang ở phía trước (foreground unknown/rỗng/
   không khớp) KHÔNG BAO GIỜ là lý do kết thúc nhiệm vụ hay bảo anh mở app đích
   trước. Tự phục hồi rồi làm tiếp cùng nhiệm vụ: chờ sự kiện cửa sổ rồi quan

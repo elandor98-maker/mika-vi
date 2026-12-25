@@ -9,6 +9,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
@@ -186,7 +187,8 @@ class TaskGateTest {
         launch { gate.pass { reported += it }; passed = true }
         runCurrent()
         gate.resume()
-        runCurrent()
+        advanceTimeBy(1_000); runCurrent() // 挪回自己重试 3 次,不用用户重按
+        assertEquals(3, moveBackCalls)
         assertFalse(passed)
         assertEquals(TaskState.Held(TaskGate.paused(TaskGate.MOVE_BACK_FAILED)), reported.last())
 
@@ -254,6 +256,26 @@ class TaskGateTest {
         gate.pass { reported += it }
         assertEquals(1, moveBackCalls)
         assertEquals(null, reported.last())
+    }
+
+    /** 点了「继续」暂停卡立刻收起(不等走到关卡);挪回认被挪走时记下的任务编号,失败自己重试。 */
+    @Test
+    fun continueAcknowledgedImmediatelyAndMoveBackUsesRememberedTask() = runTest {
+        var movedId = -2
+        var attempts = 0
+        val g = TaskGate(locked, shellUp) { id -> movedId = id; ++attempts >= 3 }
+        g.onTaskMovedAway(taskId = 42)
+        assertTrue(g.movedAwayUnacknowledged)
+        g.resume() // Agent 还没走到关卡用户就点了继续
+        assertFalse(g.movedAwayUnacknowledged)
+        assertTrue(g.movedAwayPending)
+        var passed = false
+        launch { g.pass { reported += it }; passed = true }
+        advanceTimeBy(1_000); runCurrent()
+        assertTrue(passed)
+        assertEquals(42, movedId)
+        assertEquals(3, attempts)
+        assertFalse(g.movedAwayPending)
     }
 
     /** 网页、沙箱上的步骤不需要内置助手,也不会被挪到主屏:只看锁屏。 */

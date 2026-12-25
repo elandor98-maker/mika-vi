@@ -319,10 +319,11 @@ class TaskRun(
 
     fun resume() {
         val g = gate ?: return
-        val wasOnPage = g.userOnPagePending
+        val wasPaused = g.userOnPagePending || g.movedAwayUnacknowledged
         g.resume()
-        // 用户在页面上操作的那种暂停:循环可能还没走到关卡(还在想),按它此刻的状态重新显示,不再写着暂停
-        if (wasOnPage) loop?.state?.value?.takeIf { it is TaskState.Running }?.let(::publish)
+        // 暂停卡是提前显示的(循环可能还没走到关卡、还在想):点了「继续」立刻按循环此刻的状态重新显示,
+        // 不然卡片纹丝不动,看起来像按钮没反应
+        if (wasPaused) loop?.state?.value?.takeIf { it is TaskState.Running }?.let(::publish)
     }
     fun takeOver(waitKey: Int?) { takeover?.let { t -> scope.launch { t.handOver(waitKey) } } }
     fun handBack(waitKey: Int?) { takeover?.let { t -> scope.launch { t.handBack(waitKey) } } }
@@ -702,9 +703,10 @@ class TaskRun(
                 unlockFailureMessage = {
                     tr(if (provenance.origin == RunOrigin.Channel) R.string.wechat_unlock_failed else R.string.trigger_unlock_failed)
                 },
-            ) {
-                val t = phone?.screen?.target?.value
-                t != null && t.taskId >= 0 && moveBackToAgent(t.taskId)
+            ) { movedTaskId ->
+                // 认被挪走时记下的任务编号;没记下才退回此刻的前台目标
+                val id = if (movedTaskId >= 0) movedTaskId else phone?.screen?.target?.value?.taskId ?: -1
+                id >= 0 && moveBackToAgent(id)
             }
             gate = taskGate
             // 记录开不起来就不记,任务照跑
@@ -1001,7 +1003,7 @@ class TaskRun(
             side.launch {
                 agent.state.collect {
                     if (it == TaskState.Idle) return@collect
-                    if (it is TaskState.Running && it.preview != null && (gate?.movedAwayPending == true || gate?.userOnPagePending == true)) return@collect
+                    if (it is TaskState.Running && it.preview != null && (gate?.movedAwayUnacknowledged == true || gate?.userOnPagePending == true)) return@collect
                     val previous = _state.value as? TaskState.Running
                     if (it is TaskState.Running && previous != null && previous.preview != it.preview &&
                         previous.copy(preview = it.preview) == it) {
@@ -1149,7 +1151,7 @@ class TaskRun(
                     states.taskMovedAway(displayId, t.taskId).collect {
                         // 用户点「我来处理」后 App 本来就该在主屏
                         if (handoverRef?.handedOver == true) return@collect
-                        gate?.onTaskMovedAway()
+                        gate?.onTaskMovedAway(t.taskId)
                         publish(_state.value) // 立即显示暂停,不等下一个改动屏幕的工具
                     }
                 }
@@ -1328,7 +1330,7 @@ class TaskRun(
         // 循环自己报的终态不往外发:终态只由 [end] 在记好运行编号之后写,否则界面先收到结束、拿不到编号
         if (!TaskService.loopMayPublish(state)) return
         val shown = when {
-            state is TaskState.Running && gate?.movedAwayPending == true -> TaskState.Held(TaskGate.paused(TaskGate.MOVED_AWAY))
+            state is TaskState.Running && gate?.movedAwayUnacknowledged == true -> TaskState.Held(TaskGate.paused(TaskGate.MOVED_AWAY))
             // 用户在借出的页面上操作:到关卡之前也先显示暂停
             state is TaskState.Running && gate?.userOnPagePending == true -> TaskState.Held(TaskGate.paused(TaskGate.USER_ON_PAGE))
             else -> state
