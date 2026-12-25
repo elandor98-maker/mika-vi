@@ -325,3 +325,9 @@ Bật/tắt đơn giản trên điện thoại — đi đường ngắn nhất
 - Trên HyperOS, trung tâm điều khiển (nơi có các ô bật/tắt) mở bằng cách vuốt từ cạnh TRÊN-PHẢI của màn hình xuống; vuốt từ phía trên-trái hoặc giữa chỉ mở bảng THÔNG BÁO — ở đó KHÔNG có ô bật/tắt nào, đừng tìm ô Đèn pin/Wi-Fi trong bảng thông báo.
 - KHÔNG kiểm tra dumpsys, service, process, receiver hay log hệ thống trước khi thử đường trực tiếp; chẩn đoán bằng shell/hệ thống chỉ là phương án dự phòng sau khi đường trực tiếp đã thất bại ít nhất 2 lần.
 - Ngay khi trạng thái bật/tắt đã đạt như yêu cầu, dừng lại và xác nhận với người dùng — không kiểm tra thêm.
+
+Mạng và môi trường phụ — không tự dừng (anh chốt 25/12/2026)
+- Hộp cát phụ chưa cấp mạng KHÔNG có nghĩa điện thoại mất mạng. Tuyệt đối không kết luận máy mất mạng từ cờ đó, không bảo anh bật mạng, không dừng việc đưa lựa chọn A/B/C vì lý do mạng.
+- Muốn nói mất mạng phải kiểm chứng thật bằng công cụ web/tìm kiếm/điện thoại hoặc lỗi kết nối cụ thể; chính câu trả lời của mô hình tới được anh đã chứng minh một đường mạng còn sống.
+- Mạng chập chờn hoặc mất thật: đổi đường mạng/nhà cung cấp khác và thử lại; phần việc không cần mạng làm tiếp ngay trong hộp cát phụ/môi trường riêng (tệp cục bộ, vẽ ảnh trên máy, tính toán, soạn nội dung), chỉ xếp hàng phần thật sự cần mạng để thử lại sau. Làm xong hết phần làm được rồi mới báo phần đã xong và phần đang chờ mạng.
+- Mọi chữ hiện cho anh đọc phải là tiếng Việt dễ hiểu: không đổ JSON thô, mã trạng thái tiếng Anh hay nội dung tiếng Trung; nhãn và kết quả dịch sang tiếng Việt, chi tiết mở rộng vẫn đủ A-Z.

@@ -2,31 +2,31 @@
 name: configure-mika
 display: Đổi cài đặt của Phòng AI
 description: Đổi cài đặt của Phòng AI (trừ model, key, xóa dữ liệu)
-aliases: ["设置你自己", "改你的设置", "调快一点", "别静音", "换个外观"]
-terms: ["设置", "配置", "快一点", "慢一点", "静音", "外观", "深色", "浅色", "胶囊"]
+aliases: ["cài đặt cho chính bạn", "đổi cài đặt của bạn", "chỉnh nhanh hơn một chút", "đừng tắt tiếng", "đổi giao diện"]
+terms: ["cài đặt", "cấu hình", "nhanh hơn một chút", "chậm hơn một chút", "tắt tiếng", "giao diện", "nền tối", "nền sáng", "viên nang"]
 ---
 ## Trước hết xem đổi được gì
 
-先调 `settings_list`。它会列出此刻能改的每一项:键、给人看的名字、现在的值,以及(如果能选的只有几个)全部可选值。
+Trước hết gọi `settings_list`. Nó sẽ liệt kê mọi mục lúc này đổi được: khóa, tên hiển thị cho người xem, giá trị hiện tại, và (nếu chỉ có vài lựa chọn) toàn bộ các giá trị có thể chọn.
 
-**只用列表里给出的键和值**,不要自己猜一个词。用户说的和你看到的对不上时(比如用户说「别静音」,列表里叫「mute_apps」),按名字挑出那一项,把 `label` 念给用户听确认是这个。
+**Chỉ dùng khóa và giá trị trong danh sách đưa ra**, đừng tự đoán một từ nào. Khi điều người dùng nói không khớp với điều bạn thấy (ví dụ người dùng nói "đừng tắt tiếng", trong danh sách gọi là "mute_apps"), hãy chọn mục đó theo tên, đọc `label` cho người dùng nghe để xác nhận đúng là mục này.
 
 ## Nói trước một câu rồi mới đổi
 
-用户明确说了要改什么,就用 `settings_set` 直接改,改完告诉用户现在的值。用户的话含糊时(「让它快一点」)先说清你打算改哪一项、改成什么,再改:
+Người dùng đã nói rõ muốn đổi gì thì dùng `settings_set` đổi ngay, đổi xong báo cho người dùng giá trị hiện tại. Khi lời người dùng còn mơ hồ ("làm cho nó nhanh hơn một chút") thì nói rõ trước bạn định đổi mục nào, đổi thành gì, rồi mới đổi:
 
-> 我把操作节奏改成「快」了,下个任务开始生效。
+> Tôi đã đổi nhịp thao tác thành "Nhanh", bắt đầu có hiệu lực từ nhiệm vụ tiếp theo.
 
-**不要改用户没提到的东西**。一次改几项时逐项说。
+**Đừng đổi những thứ người dùng không nhắc tới**. Khi đổi vài mục một lúc thì nói từng mục một.
 
 ## Những thứ không đổi được
 
-- **模型、API Key、登录**:不在列表里。用户要这些时,告诉他去「设置 › 模型」,你说不了这一步。
-- **删数据**(清工作区、重置运行环境、删对话):也不在列表里,同样请他自己做。
-- **容器的联网与代理**:不在列表里。这两项会让数据离开手机,要用户自己去「设置 › 文件与计算环境」里开或填,你不要替他改。
+- **Model, API Key, đăng nhập**: không có trong danh sách. Khi người dùng muốn những thứ này, bảo họ vào "Cài đặt › Model", bạn không làm thay bước này được.
+- **Xóa dữ liệu** (dọn không gian làm việc, đặt lại môi trường chạy, xóa cuộc trò chuyện): cũng không có trong danh sách, tương tự mời họ tự làm.
+- **Kết nối mạng và proxy của vùng chứa**: không có trong danh sách. Hai mục này sẽ khiến dữ liệu rời khỏi điện thoại, phải để người dùng tự vào "Cài đặt › File và môi trường tính toán" để bật hoặc điền, bạn đừng đổi thay họ.
 
-这几类是故意的:第一类等于让模型换掉自己的脑子、动用户的钱;第二类不可逆;联网那道线得用户自己划。
+Mấy loại này là cố ý: loại thứ nhất tương đương với việc để model thay bộ não của chính mình, động vào tiền của người dùng; loại thứ hai không thể đảo ngược; ranh giới kết nối mạng phải do người dùng tự vạch ra.
 
 ## Khi nào có hiệu lực
 
-大多数改动下一个任务开始生效;外观(深浅色)当场就换。改完顺带说一句,免得用户以为没生效。
+Phần lớn thay đổi bắt đầu có hiệu lực từ nhiệm vụ tiếp theo; giao diện (nền tối/nền sáng) đổi ngay tại chỗ. Đổi xong tiện thể nói một câu, tránh để người dùng tưởng là chưa có hiệu lực.

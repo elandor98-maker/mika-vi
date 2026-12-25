@@ -297,6 +297,23 @@ class RunTimelineViewModelTest {
         assertEquals("没有结束", ui.header.outcome)
     }
 
+    @Test fun detailIsFullVietnameseNotRawJson() {
+        // Ảnh anh gửi 23:54 25/12/2026: chi tiết đổ JSON/tiếng Anh thô, "Discuss", network off.
+        val detail = RunTimelineViewModel.humanDetail(
+            "{\"name\":\"skill:skill-authoring\",\"reason\":\"Đọc kỹ năng\"}")
+        assertTrue(detail.contains("Tên: Kỹ năng viết kỹ năng"))
+        assertFalse(detail.contains("{\""))
+        val result = RunTimelineViewModel.humanDetail(
+            "{\"ok\":true,\"exitCode\":0,\"network\":\"off\",\"output\":\"dong1\\ndong2\"}")
+        assertTrue(result.contains("Kết quả: Đạt"))
+        assertTrue(result.contains("không phải điện thoại mất mạng"))
+        assertTrue(result.contains("dong1\ndong2"))
+        assertFalse(result.contains("\"ok\""))
+        assertEquals("Đang trao đổi, chưa hành động", RunTimelineViewModel.humanSaid("Discuss"))
+        assertTrue(RunTimelineViewModel.stateNote("intent_gate", "Discuss").contains("đang trao đổi"))
+        assertTrue(RunTimelineViewModel.stateNote("network_recovery", "").contains("không dừng việc"))
+    }
+
     @Test fun runningRunShowsPreparingStepBeforeAnyTool() {
         val h = store.open("viec cham")
         store.append(h.runId, RunEvent.TaskStarted(clock, "viec cham", "m1"))

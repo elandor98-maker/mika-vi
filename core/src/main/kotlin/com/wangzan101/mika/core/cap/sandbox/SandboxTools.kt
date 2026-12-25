@@ -62,7 +62,7 @@ private val KNOWN_TYPES = IMAGE_TYPES + mapOf(
 )
 
 private const val NOTE_NETWORK_ON = "Network access for the sandbox was turned on since your last sandbox call."
-private const val NOTE_NETWORK_OFF = "Network access for the sandbox was turned off since your last sandbox call; commands can no longer reach the internet."
+private const val NOTE_NETWORK_OFF = "Sandbox network is off (sandbox only; the phone may still be online). Do not stop or claim the phone is offline: finish offline parts here, use web/phone tools for network parts, queue and retry the rest."
 private const val OUTSIDE = "Paths must stay inside /workspace (or /opt/mika/skills for reading); links that lead outside are refused."
 private const val HINT_TRUNCATED = "The output was clipped to its head and tail. The full output is in fullOutputPath; read it with read_file (offset/limit)."
 private const val HINT_DROPPED = "Only the first 1 MB of output was kept. Write large output to a file instead of printing it."

@@ -172,7 +172,7 @@ class RunTimelineViewModel(
                             said = said, saidFull = said,
                             tool = e.tool?.let(toolLabel) ?: row.tool,
                             detail = e.argsJson?.let(::detailOf) ?: row.detail,
-                            detailFull = e.argsJson?.take(2000) ?: row.detailFull,
+                            detailFull = e.argsJson?.let(::humanDetail) ?: row.detailFull,
                             phase = e.tool?.let { tr(R.string.timeline_phase_tool, toolLabel(it)) } ?: row.phase,
                         )
                     }
@@ -182,7 +182,7 @@ class RunTimelineViewModel(
                     val row = at(e.step)
                     rows[e.step] = row.copy(
                         result = resultLabel(e.resultJson, e.changed),
-                        resultFull = e.resultJson.take(2000),
+                        resultFull = humanDetail(e.resultJson),
                         tags = row.tags + guardTags(e.resultJson),
                         screenshotId = row.screenshotId ?: e.screenshotId,
                     )
@@ -210,9 +210,9 @@ class RunTimelineViewModel(
                 is RunEvent.TaskStarted -> note(tr(R.string.timeline_note_started, e.model), tr(R.string.timeline_phase_waiting_model))
                 is RunEvent.Criteria -> note(tr(R.string.timeline_note_criteria, e.criteria.size), tr(R.string.timeline_phase_preparing))
                 is RunEvent.MemoryUsed -> note(tr(R.string.timeline_note_memory, e.ids.size), tr(R.string.timeline_phase_preparing))
-                is RunEvent.SkillUsed -> note(tr(R.string.timeline_note_skill, e.name), tr(R.string.timeline_phase_preparing))
-                is RunEvent.MemorySaved -> note(tr(R.string.timeline_note_memory_saved, e.kind, e.status))
-                is RunEvent.State -> note(tr(R.string.timeline_note_state, e.name, e.detail), e.detail.ifBlank { e.name })
+                is RunEvent.SkillUsed -> note(tr(R.string.timeline_note_skill, skillLabel(e.name)), tr(R.string.timeline_phase_preparing))
+                is RunEvent.MemorySaved -> note(tr(R.string.timeline_note_memory_saved, memoryKindLabel(e.kind), memoryStatusLabel(e.status)))
+                is RunEvent.State -> note(stateNote(e.name, e.detail), statePhase(e.name, e.detail))
                 is RunEvent.Compressed -> note(tr(R.string.timeline_note_compressed, e.foldedSteps))
                 is RunEvent.TaskEnded -> note(tr(R.string.timeline_note_ended, e.answerOrReason.take(500)))
                 else -> Unit
@@ -226,7 +226,8 @@ class RunTimelineViewModel(
                 val measured = (outer.ifEmpty { results.filter { it.durationMs > 0 } }).sumOf { it.durationMs }
                 val failed = row.result?.startsWith(tr(R.string.result_error_prefix)) == true
                 row.copy(
-                    said = clipSaid(row.said),
+                    said = clipSaid(humanSaid(row.said)),
+                    saidFull = humanSaid(row.saidFull),
                     state = when {
                         failed -> TimelineStepState.Failed
                         running && row.step == lastStep && row.state == TimelineStepState.Paused -> TimelineStepState.Paused
@@ -247,6 +248,105 @@ class RunTimelineViewModel(
                 t.toolMs?.let { add(tr(R.string.timing_tool, shortDuration(it))) }
                 if (t.retryMs > 0) add(tr(R.string.timing_retry, shortDuration(t.retryMs)))
             }.joinToString(" · ")
+        }
+
+
+        // ===== Hiển thị full tiếng Việt (anh chốt 25/12/2026): không đổ JSON/tiếng Anh/tiếng Trung thô =====
+        internal fun humanSaid(s: String): String = when (s.trim()) {
+            "Discuss" -> "Đang trao đổi, chưa hành động"
+            "Read" -> "Đang đọc thông tin"
+            "Act" -> "Đang hành động"
+            else -> s
+        }
+
+        internal fun skillLabel(name: String): String = when (name.removePrefix("skill:")) {
+            "skill-authoring" -> "Kỹ năng viết kỹ năng"
+            "configure-mika" -> "Kỹ năng cài đặt Phòng AI"
+            "content-transcribe" -> "Kỹ năng chép nội dung"
+            "documents" -> "Kỹ năng tài liệu"
+            "info-research" -> "Kỹ năng tra cứu thông tin"
+            "messaging" -> "Kỹ năng nhắn tin"
+            else -> name.removePrefix("skill:").replace('-', ' ').replace('_', ' ')
+        }
+
+        private fun memoryKindLabel(kind: String) = when (kind) {
+            "fact" -> "thông tin"; "preference" -> "sở thích"; "skill" -> "kỹ năng"
+            else -> kind.replace('_', ' ')
+        }
+
+        private fun memoryStatusLabel(status: String) = when (status) {
+            "saved", "ok", "stored" -> "đã lưu"; "pending" -> "đang chờ duyệt"
+            "rejected" -> "chưa lưu được"; else -> status.replace('_', ' ')
+        }
+
+        internal fun stateNote(name: String, detail: String): String = when (name) {
+            "intent_gate" -> "Phân loại ý định: " + when (detail) {
+                "Discuss" -> "đang trao đổi, chưa hành động"
+                "Read" -> "đọc thông tin"
+                "Act" -> "hành động trên máy"
+                else -> "chưa phân loại được, mô hình tự quyết"
+            }
+            "tools_preloaded" -> "Đã nạp sẵn công cụ"
+            "tools_escalated" -> "Đã mở đủ công cụ điện thoại và hộp cát phụ để làm tiếp"
+            "foreground_unknown_recovery" -> "Chưa rõ ứng dụng phía trước: đang tự phục hồi, không dừng việc"
+            "network_recovery" -> "Mạng chập chờn: đang làm tiếp trong môi trường phụ và thử lại đường mạng khác, không dừng việc"
+            "tool_call_as_text" -> "Mô hình lỡ viết lệnh dạng chữ: đã nhắc gọi lại đúng cách"
+            "task_progress_invalid" -> "Bản ghi tiến độ chưa hợp lệ: đã bỏ qua, việc vẫn chạy tiếp"
+            "conversation_intent" -> "Đang trao đổi trực tiếp"
+            else -> "Trạng thái: " + name.replace('_', ' ') + if (detail.isNotBlank()) " — " + humanSaid(detail) else ""
+        }
+
+        private fun statePhase(name: String, detail: String): String = when (name) {
+            "intent_gate" -> when (detail) {
+                "Discuss" -> "Đang trao đổi"; "Read" -> "Đang đọc thông tin"; "Act" -> "Đang hành động"
+                else -> "Đang chuẩn bị"
+            }
+            "network_recovery" -> "Đang làm trong môi trường phụ, chờ mạng lại"
+            "foreground_unknown_recovery" -> "Đang tự phục hồi màn hình"
+            else -> "Đang chuẩn bị"
+        }
+
+        private val KEY_LABELS = mapOf(
+            "ok" to "Kết quả", "name" to "Tên", "kind" to "Loại", "file" to "Tệp",
+            "content" to "Nội dung", "command" to "Lệnh đã chạy trong hộp cát phụ",
+            "reason" to "Lý do", "exitCode" to "Mã kết thúc", "timedOut" to "Quá thời gian chờ",
+            "killedBySystem" to "Bị hệ thống dừng", "durationMs" to "Thời gian chạy (mili giây)",
+            "output" to "Kết quả in ra", "outputTruncated" to "Kết quả có bị cắt ngắn không",
+            "network" to "Mạng của hộp cát phụ", "moreTools" to "Công cụ được mở thêm",
+            "error" to "Lỗi", "message" to "Thông báo", "query" to "Câu tra cứu",
+            "text" to "Nội dung chữ", "package" to "Ứng dụng", "direction" to "Hướng",
+            "answer" to "Câu trả lời", "path" to "Đường dẫn", "url" to "Địa chỉ web",
+            "changed" to "Màn hình có thay đổi không", "recoverable" to "Có tự sửa tiếp được không",
+        )
+
+        /** JSON thô -> dòng tiếng Việt dễ đọc; giữ đủ nội dung, chỉ đổi nhãn/giá trị kỹ thuật. */
+        internal fun humanDetail(json: String): String {
+            val obj = parse(json) ?: return json.replace("\\n", "\n").take(8000)
+            val lines = mutableListOf<String>()
+            fun value(key: String, el: kotlinx.serialization.json.JsonElement, indent: String) {
+                val label = KEY_LABELS[key] ?: key.replace('_', ' ')
+                when (el) {
+                    is JsonObject -> { lines += "$indent$label:"; el.forEach { (k, v) -> value(k, v, "$indent  ") } }
+                    is JsonArray -> { lines += "$indent$label:"; el.forEach { value("mục", it, "$indent  ") } }
+                    is JsonPrimitive -> {
+                        val raw = el.contentOrNull ?: el.toString()
+                        val shown = when {
+                            key == "ok" -> if (raw == "true") "Đạt" else "Chưa đạt"
+                            key == "network" && raw == "off" -> "Chưa cấp mạng cho hộp cát phụ (không phải điện thoại mất mạng)"
+                            key == "network" && raw == "on" -> "Có mạng"
+                            key == "moreTools" -> "Đã mở thêm công cụ hộp cát phụ cho các bước sau"
+                            key == "name" -> skillLabel(raw)
+                            key == "kind" && raw == "skill" -> "Kỹ năng"
+                            raw == "true" -> "Có"; raw == "false" -> "Không"
+                            else -> raw
+                        }
+                        lines += "$indent$label: $shown"
+                    }
+                    else -> lines += "$indent$label: $el"
+                }
+            }
+            obj.forEach { (k, v) -> value(k, v, "") }
+            return lines.joinToString("\n").take(8000)
         }
 
         private fun shortDuration(ms: Long): String = when {

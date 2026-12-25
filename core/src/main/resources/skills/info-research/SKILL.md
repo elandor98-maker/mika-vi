@@ -2,37 +2,37 @@
 name: info-research
 display: Tìm hiểu rõ một việc
 description: Tìm hiểu trên mạng, đối chiếu nguồn, ghi rõ xuất xứ
-aliases: ["调研", "查一下", "帮我了解"]
+aliases: ["nghiên cứu tìm hiểu", "tra giúp", "giúp tôi tìm hiểu"]
 apps: ["xiaohongshu", "zhihu", "bilibili", "weibo"]
 sites: ["zhihu.com", "tieba.baidu.com", "weibo.com", "douban.com"]
-terms: ["调研", "查一下", "了解", "背景", "对比", "靠不靠谱", "出处", "最新"]
+terms: ["nghiên cứu tìm hiểu", "tra giúp", "tìm hiểu", "bối cảnh", "so sánh", "có đáng tin không", "xuất xứ", "mới nhất"]
 ---
 ## Lối vào
 
-先把要查的对象定下来:全称、地区、时间段、版本或型号。有重名、说法有歧义时问用户一次,等回答的同时先查不受这个问题影响的部分。用户没给的条件(比如时间范围),自己选一组常见的,在结论开头写明用的是哪一组。
+Trước hết xác định đối tượng cần tra: tên đầy đủ, khu vực, khoảng thời gian, phiên bản hoặc mẫu mã. Khi có trùng tên, cách nói gây mơ hồ thì hỏi người dùng một lần, trong lúc chờ trả lời trước hết tra phần không bị câu hỏi này ảnh hưởng. Điều kiện người dùng không đưa ra (ví dụ phạm vi thời gian) thì tự chọn một bộ thường gặp, ở đầu kết luận viết rõ dùng bộ nào.
 
-起步用 `web_navigate` 打开搜索页(百度、必应),或在相关 App 里用站内搜索。
+Khởi đầu dùng `web_navigate` mở trang tìm kiếm (Baidu, Bing), hoặc dùng tìm kiếm trong trang ở App liên quan.
 
 ## Các bước
 
-1. **找方向**:先做两三次宽一些的搜索,看这件事有哪些说法、哪些网站在讲、有没有权威的发布方。站内搜索用两到四个关键词,不用整句提问。
-2. **找原始出处**:用户直接问的那个事实,追到最早发布它的地方:发布方自己的网站、官方公告、原始文件、论文原文、产品或服务本身的页面。新闻和转载只当线索,顺着它们给的链接或名称找原文。
-3. **补体验和反面**:真实使用感受看社区和视频平台(小红书、知乎、贴吧、微博、B 站、豆瓣),问题看投诉平台。专门搜一次反面的词(「问题」「投诉」「缺点」)。
-4. **交叉核对**:关键结论至少在两个互不相干的来源里读到原文。两边说法不一致时,看发布时间、看哪一方离事情更近,并把分歧本身写出来。
-5. **写结论**:每条结论后面写出处(网站或发布方)和那条内容的时间;原文说的和自己推断的分开写;查过但没查到的,写清查了哪些地方、还缺什么。
+1. **Tìm hướng**: trước hết làm hai ba lần tìm kiếm rộng hơn một chút, xem việc này có những cách nói nào, những trang web nào đang nói, có bên phát hành có thẩm quyền hay không. Tìm kiếm trong trang dùng hai đến bốn từ khóa, không dùng cả câu để hỏi.
+2. **Tìm xuất xứ gốc**: sự thật người dùng hỏi trực tiếp, truy tới nơi đầu tiên phát hành nó: trang web của chính bên phát hành, thông báo chính thức, tài liệu gốc, nguyên văn bài báo khoa học, trang của chính sản phẩm hoặc dịch vụ. Tin tức và bài đăng lại chỉ coi là manh mối, men theo liên kết hoặc tên gọi chúng đưa ra để tìm nguyên văn.
+3. **Bổ sung trải nghiệm và mặt trái**: cảm nhận dùng thật xem ở cộng đồng và nền tảng video (Xiaohongshu, Zhihu, Tieba, Weibo, Bilibili, Douban), vấn đề xem ở nền tảng khiếu nại. Đặc biệt tìm một lần các từ mặt trái ("vấn đề", "khiếu nại", "nhược điểm").
+4. **Đối chiếu chéo**: kết luận then chốt ít nhất đọc được nguyên văn ở hai nguồn không liên quan gì với nhau. Khi hai bên nói không nhất quán, xem thời gian phát hành, xem bên nào gần với sự việc hơn, và viết chính sự khác biệt đó ra.
+5. **Viết kết luận**: sau mỗi kết luận viết xuất xứ (trang web hoặc bên phát hành) và thời gian của nội dung đó; điều nguyên văn nói và điều tự mình suy luận viết tách ra; điều đã tra nhưng không tra được, viết rõ đã tra những nơi nào, còn thiếu gì.
 
 ## Chỗ dễ sai
 
-- 搜索结果的摘要不是原文,常常截断或过时;要用 `web_read_page` 打开读正文,并看清最终落在哪个网站。
-- 同一篇通稿会被很多网站转载,看起来来源很多,其实只有一个出处。
-- 推广文、带购买链接的测评和匿名爆料可信度低,用到时要标明。
-- 页面上的日期可能是转载或更新的日期,不一定是事情发生的时间。
-- 没搜到、页面打不开、被登录页挡住,都只说明这一次没读到,不能当成「没有这回事」。
+- Phần tóm tắt trong kết quả tìm kiếm không phải nguyên văn, thường bị cắt ngắn hoặc đã cũ; phải dùng `web_read_page` mở ra đọc nội dung chính, và nhìn rõ cuối cùng rơi vào trang web nào.
+- Cùng một bài thông cáo sẽ bị rất nhiều trang web đăng lại, trông như nhiều nguồn, thực ra chỉ có một xuất xứ.
+- Bài quảng bá, bài đánh giá kèm liên kết mua hàng và tin rò rỉ ẩn danh có độ tin cậy thấp, khi dùng tới phải ghi rõ.
+- Ngày tháng trên trang có thể là ngày đăng lại hoặc ngày cập nhật, không nhất thiết là thời gian sự việc xảy ra.
+- Không tìm thấy, trang không mở được, bị trang đăng nhập chặn lại, đều chỉ nói lên lần này chưa đọc được, không thể coi như "không có chuyện này".
 
 ## Cách nhận biết đã xong (bằng chứng kiểm chứng)
 
-每条结论都能指回这次实际读过的某个页面,写着出处和时间;关键结论有两个独立来源;薄弱或互相矛盾的地方说明了原因。
+Mỗi kết luận đều chỉ ngược lại được một trang nào đó lần này thực sự đã đọc, viết rõ xuất xứ và thời gian; kết luận then chốt có hai nguồn độc lập; chỗ yếu hoặc mâu thuẫn lẫn nhau đã nói rõ nguyên nhân.
 
 ## Khi nào dừng lại và giao cho người dùng
 
-要看的内容得登录才能看,或者下一步变成预约、购买、报名这类要用户本人决定或付钱的事时,把查到的结果交给用户。
+Khi nội dung muốn xem phải đăng nhập mới xem được, hoặc bước tiếp theo biến thành những việc như đặt hẹn, mua hàng, đăng ký cần chính người dùng quyết định hoặc trả tiền, hãy giao kết quả đã tra được cho người dùng.

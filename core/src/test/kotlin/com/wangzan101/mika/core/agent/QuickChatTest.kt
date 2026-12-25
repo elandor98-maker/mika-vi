@@ -86,6 +86,15 @@ class QuickChatTest {
         assertFalse("DEVICE LINE" in QuickChat.systemPrompt("IDENTITY", "PRINCIPLES", "2026-11-11 09:30"))
     }
 
+    @Test fun networkGiveUpDetectsOfflineStopButNotPlainNetworkAnswer() {
+        // Ảnh anh gửi 23:57 25/12/2026: kết luận mất mạng rồi đưa A/B/C dừng việc.
+        assertTrue(TaskClassifier.networkGiveUp(
+            "Hiện máy cũng không có mạng nên không gọi dịch vụ tạo ảnh online được. Anh chọn giúp em một hướng: A. Vẽ tranh trên máy. B. Anh bật mạng cho máy."))
+        // Trả lời thông tin về mạng bình thường, không dừng việc: không chặn.
+        assertFalse(TaskClassifier.networkGiveUp("Mạng Wi-Fi nhà anh đang có mạng, tốc độ ổn định."))
+        assertFalse(TaskClassifier.networkGiveUp("Em đã làm xong trong hộp cát phụ, phần tải lên đang chờ mạng lại sẽ tự thử tiếp."))
+    }
+
     // Không còn trần bước tra cứu LiveInfo (anh chốt 23/12/2026, xem QuickChat):
     // nhiệm vụ dài nhiều bước chạy tới hoàn thành nên test lookupBudget cũ đã gỡ.
 }

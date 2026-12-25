@@ -2,34 +2,34 @@
 name: messaging
 display: Tin nhắn và email
 description: Đọc tin nhắn/email, soạn sẵn câu trả lời, gửi đúng người
-aliases: ["发消息", "回消息", "发邮件", "看未读"]
+aliases: ["gửi tin nhắn", "trả lời tin nhắn", "gửi email", "xem chưa đọc"]
 apps: ["wechat", "feishu"]
 sites: ["instagram.com"]
-terms: ["发消息", "回复", "邮件", "聊天", "群", "未读", "转告", "草稿"]
+terms: ["gửi tin nhắn", "trả lời", "email", "trò chuyện", "nhóm", "chưa đọc", "chuyển lời", "bản nháp"]
 ---
 ## Lối vào
 
-先分清用户要读、要拟稿还是要发,以及用哪个 App、哪个账号。用户点名的 App 就用那个 App;它打不开或没登录时,如实告诉用户。
+Trước hết phân biệt rõ người dùng muốn đọc, muốn soạn nháp hay muốn gửi, và dùng App nào, tài khoản nào. App người dùng chỉ đích danh thì dùng App đó; khi nó không mở được hoặc chưa đăng nhập, nói thật cho người dùng biết.
 
 ## Các bước
 
-1. **读**:先看会话列表或收件箱,找到对的会话后打开读正文;需要时往上翻更早的记录,留意发件人、时间、群成员和附件。未读以列表里的红点和数字为准。
-2. **找对象**:按备注名、昵称、群名或邮箱找到收件人,遇到同名的联系人、群或公众号,打开资料核对。邮件地址用通讯录或往来邮件里的真实地址。
-3. **拟稿**:按用户的意思写好。用户只要稿子时把稿子给用户,到这里为止;用户要发的,写好就发,不用先问。
-4. **发**:进到正确的会话或写信页,输入正文、加附件,发出前再看一遍收件人和全文。
-5. **核对**:发出后在会话里找到这条消息的气泡,或在邮箱的「已发送」里找到这封信,并看有没有发送失败的标记。
+1. **Đọc**: trước hết xem danh sách cuộc trò chuyện hoặc hộp thư đến, tìm đúng cuộc trò chuyện rồi mở ra đọc nội dung chính; khi cần cuộn lên xem lịch sử sớm hơn, chú ý người gửi, thời gian, thành viên nhóm và file đính kèm. Chưa đọc lấy chấm đỏ và con số trong danh sách làm chuẩn.
+2. **Tìm đối tượng**: theo tên ghi chú, biệt danh, tên nhóm hoặc email tìm người nhận, gặp liên hệ, nhóm hoặc tài khoản chính thức trùng tên, mở thông tin ra kiểm tra. Địa chỉ email dùng địa chỉ thật trong danh bạ hoặc email qua lại.
+3. **Soạn nháp**: viết xong theo ý người dùng. Khi người dùng chỉ cần bản nháp thì đưa bản nháp cho người dùng, tới đây là dừng; người dùng muốn gửi thì viết xong gửi luôn, không cần hỏi trước.
+4. **Gửi**: vào đúng cuộc trò chuyện hoặc trang viết thư, nhập nội dung chính, thêm file đính kèm, trước khi gửi xem lại một lượt người nhận và toàn văn.
+5. **Kiểm tra**: sau khi gửi, trong cuộc trò chuyện tìm bong bóng của tin nhắn này, hoặc trong mục "Đã gửi" của hộp thư tìm lá thư này, và xem có dấu hiệu gửi thất bại hay không.
 
 ## Chỗ dễ sai
 
-- 搜索结果里的同名对象很多,头像和备注不一样,点错就发错人。
-- 输入框清空不等于发出去了;网络差时消息可能停在「发送中」或带红色感叹号。没看到发出的消息,先回会话里查状态,再决定要不要重发,免得发两遍。
-- 有的输入法或键盘设置下按回车就直接发送,多行内容要用换行键或分段输入。
-- 会话列表里的预览只有开头一截,不等于全文。
+- Đối tượng trùng tên trong kết quả tìm kiếm rất nhiều, ảnh đại diện và ghi chú không giống nhau, bấm nhầm là gửi nhầm người.
+- Ô nhập trống không có nghĩa là đã gửi đi; khi mạng kém, tin nhắn có thể dừng ở "Đang gửi" hoặc kèm dấu chấm than đỏ. Chưa thấy tin nhắn đã gửi, trước hết quay lại cuộc trò chuyện kiểm tra trạng thái, rồi mới quyết định có gửi lại hay không, tránh gửi hai lần.
+- Với một số cách nhập liệu hoặc cài đặt bàn phím, ấn phím Enter là gửi ngay, nội dung nhiều dòng phải dùng phím xuống dòng hoặc nhập theo đoạn.
+- Phần xem trước trong danh sách cuộc trò chuyện chỉ có một đoạn đầu, không phải toàn văn.
 
 ## Cách nhận biết đã xong (bằng chứng kiểm chứng)
 
-读:给出的要点和时间都来自打开后的会话或邮件正文。发:会话里能看到这条已发出的消息,或「已发送」里有这封信,收件人和内容都对。
+Đọc: các ý chính và thời gian đưa ra đều đến từ nội dung chính của cuộc trò chuyện hoặc email sau khi mở. Gửi: trong cuộc trò chuyện thấy được tin nhắn đã gửi này, hoặc trong "Đã gửi" có lá thư này, người nhận và nội dung đều đúng.
 
 ## Khi nào dừng lại và giao cho người dùng
 
-需要登录、输入验证码,或者对象和内容有不止一种可能、要用户来选的时候,交给用户。
+Khi cần đăng nhập, nhập mã xác minh, hoặc đối tượng và nội dung có hơn một khả năng, cần người dùng lựa chọn, hãy giao cho người dùng.

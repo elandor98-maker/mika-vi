@@ -2,38 +2,38 @@
 name: documents
 display: Xử lý tài liệu PDF
 description: Đọc PDF, tách/ghép file và gửi tài liệu cho người dùng
-aliases: ["读 PDF", "PDF 转文字", "合并 PDF"]
-terms: ["PDF", "文档", "提取文字", "按页", "合并", "拆分", "扫描件"]
+aliases: ["đọc PDF", "PDF thành văn bản", "ghép PDF"]
+terms: ["PDF", "tài liệu", "lấy văn bản", "theo trang", "ghép", "tách", "bản quét"]
 ---
 ## Lối vào
 
-先看文档在哪:
-- 网上的公开链接:用 `web_navigate` 打开,内置浏览器能直接显示的,读页面就够了。
-- 用户发来的附件:在 `/workspace/inbox/`。
-- 网页上下载的文件:在 `/workspace/downloads/`,可以用 `web_downloads` 查下载记录。
+Trước hết xem tài liệu ở đâu:
+- Liên kết công khai trên mạng: dùng `web_navigate` mở, trình duyệt tích hợp hiển thị trực tiếp được thì đọc trang là đủ.
+- File đính kèm người dùng gửi tới: ở `/workspace/inbox/`.
+- File tải xuống từ trang web: ở `/workspace/downloads/`, có thể dùng `web_downloads` tra lịch sử tải xuống.
 
 ## Các bước
 
-1. 文字型 PDF 用 `run_bundled_script` 跑 `scripts/extract_pdf.py`,`source` 填 `skills/documents`,文件路径相对 `/workspace` 写:
-   - 全文:`args: ["inbox/a.pdf"]`
-   - 指定页(从 1 数,可写 `3`、`1-5`、`1,4,7-9`):`args: ["inbox/a.pdf", "--pages", "1-5"]`
-   - 标题、作者、页数等信息(JSON):`args: ["inbox/a.pdf", "--metadata"]`
-   - 长文档先存成文本:`args: ["inbox/a.pdf", "--out", "a.txt"]`,再用 `read_file` 分段读,或用 `search_files` 找关键词。
-   - 有密码的:加 `--password` 和密码。
-2. 输出里每页以 `--- page N ---` 开头,引用时按它写页码。
-3. 拆分、合并、抽页用 `run_command` 写一小段 Python,调用 pypdf;新文件放在 `/workspace` 下。
-4. 做好的文件用 `share_file` 交给用户。
+1. PDF dạng văn bản dùng `run_bundled_script` chạy `scripts/extract_pdf.py`, `source` điền `skills/documents`, đường dẫn file viết tương đối theo `/workspace`:
+   - Toàn văn: `args: ["inbox/a.pdf"]`
+   - Trang chỉ định (đếm từ 1, có thể viết `3`, `1-5`, `1,4,7-9`): `args: ["inbox/a.pdf", "--pages", "1-5"]`
+   - Thông tin như tiêu đề, tác giả, số trang (JSON): `args: ["inbox/a.pdf", "--metadata"]`
+   - Tài liệu dài trước hết lưu thành văn bản: `args: ["inbox/a.pdf", "--out", "a.txt"]`, rồi dùng `read_file` đọc theo đoạn, hoặc dùng `search_files` tìm từ khóa.
+   - File có mật khẩu: thêm `--password` và mật khẩu.
+2. Trong kết quả xuất ra, mỗi trang bắt đầu bằng `--- page N ---`, khi trích dẫn viết số trang theo đó.
+3. Tách, ghép, rút trang dùng `run_command` viết một đoạn Python ngắn, gọi pypdf; file mới đặt dưới `/workspace`.
+4. File làm xong dùng `share_file` giao cho người dùng.
 
 ## Chỗ dễ sai
 
-- 脚本退出码为 3、提示没有可取的文字,说明是扫描出来的图片型 PDF;本机没有文字识别,只能看页面图片或告诉用户这一点。部分页没有文字时,脚本会单独报出这些页。
-- 表格、多栏排版取出来的顺序常常是乱的,引用表格里的数字前要对照原页。
-- 页码范围超出文档页数时脚本直接报错,先用 `--metadata` 看页数。
+- Mã thoát của script là 3, báo không có văn bản nào lấy được, nghĩa là PDF dạng hình ảnh quét ra; trên máy này không có nhận dạng chữ, chỉ có thể xem hình trang hoặc nói cho người dùng biết điều này. Khi một số trang không có văn bản, script sẽ báo riêng những trang đó.
+- Thứ tự lấy ra từ bảng biểu, bố cục nhiều cột thường bị lộn xộn, trước khi trích dẫn con số trong bảng phải đối chiếu với trang gốc.
+- Khi phạm vi số trang vượt quá số trang của tài liệu, script báo lỗi ngay, trước hết dùng `--metadata` xem số trang.
 
 ## Cách nhận biết đã xong (bằng chứng kiểm chứng)
 
-给出的文字能在脚本输出里对应到原页,并写了页码;交出去的文件 `share_file` 成功,页数和内容与预期一致(可以对新文件再跑一次 `--metadata` 核对页数)。
+Văn bản đưa ra đối chiếu được với trang gốc trong kết quả xuất ra của script, và đã viết số trang; file giao đi `share_file` thành công, số trang và nội dung khớp với dự kiến (có thể chạy lại `--metadata` một lần trên file mới để kiểm tra số trang).
 
 ## Khi nào dừng lại và giao cho người dùng
 
-文档有密码而用户没给,或者需要用户决定保留哪些页、按什么顺序合并时,先问用户。
+Khi tài liệu có mật khẩu mà người dùng chưa cho, hoặc cần người dùng quyết định giữ những trang nào, ghép theo thứ tự nào, trước hết hỏi người dùng.

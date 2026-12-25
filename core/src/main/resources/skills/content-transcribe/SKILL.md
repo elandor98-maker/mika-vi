@@ -2,36 +2,36 @@
 name: content-transcribe
 display: Đưa nội dung thành văn bản
 description: Biến video, podcast, bài viết thành văn bản và tóm tắt
-aliases: ["总结视频", "整理播客", "文章摘要", "提取字幕"]
+aliases: ["tóm tắt video", "sắp xếp podcast", "tóm tắt bài viết", "lấy phụ đề"]
 apps: ["bilibili", "xiaohongshu"]
 sites: ["youtube.com", "xiaoyuzhoufm.com"]
-terms: ["摘要", "总结", "转录", "字幕", "播客", "章节", "要点", "引文", "文字稿"]
+terms: ["tóm tắt", "tổng kết", "chuyển thành văn bản", "phụ đề", "podcast", "chương", "ý chính", "trích dẫn", "bản ghi văn bản"]
 ---
 ## Lối vào
 
-先问清要哪种结果:全文文字稿、摘要、章节、引文,还是改写成一篇文章。用户没说时,做一份五到十句的摘要。
+Trước hết hỏi rõ muốn kết quả dạng nào: bản ghi văn bản toàn văn, tóm tắt, các chương, trích dẫn, hay viết lại thành một bài viết. Khi người dùng không nói, làm một bản tóm tắt từ năm đến mười câu.
 
-文字从内容所在的地方取:文章读网页正文;视频取字幕或简介里的文字稿;播客看节目页有没有文字稿或节目笔记。本机没有语音转文字,只有音频时请用户给文字稿或字幕文件。
+Văn bản lấy từ nơi chứa nội dung: bài viết thì đọc nội dung chính của trang web; video thì lấy phụ đề hoặc bản ghi văn bản trong phần giới thiệu; podcast thì xem trang chương trình có bản ghi văn bản hay ghi chú chương trình không. Trên máy này không có chuyển giọng nói thành văn bản, nếu chỉ có âm thanh thì mời người dùng cung cấp bản ghi văn bản hoặc file phụ đề.
 
 ## Các bước
 
-1. **取全文**:用 `web_read_page` 读页面正文;用户发来的字幕或文字稿文件在 `/workspace/inbox/`,用 `read_file` 读。
-2. **分段读**:内容长时分几段读,段与段之间留一点重叠,读完去掉重复,确认从头到尾没有漏段。
-3. **按要的形式写**:各种形式的写法和样例见 `references/transcript-output-formats.md`,写之前读一遍。摘要的骨架是:一两句总述;按出现顺序列三到八个主题,每个带大致的开始时间和两三句内容;最后列值得记下的观点、数字和提到的书或作品。
-4. **用原内容的语言写**,用户另有要求时照用户的。
-5. **复读**:写完对照原文看一遍:顺序对不对,有没有漏掉的主题,时间和引文能不能在原文里找到。
+1. **Lấy toàn văn**: dùng `web_read_page` đọc nội dung chính của trang; file phụ đề hoặc bản ghi văn bản người dùng gửi tới nằm ở `/workspace/inbox/`, dùng `read_file` để đọc.
+2. **Đọc theo đoạn**: nội dung dài thì chia thành vài đoạn để đọc, giữa các đoạn chừa một chút chồng lấp, đọc xong loại bỏ phần trùng, xác nhận từ đầu đến cuối không sót đoạn nào.
+3. **Viết theo dạng được yêu cầu**: cách viết và ví dụ của các dạng xem ở `references/transcript-output-formats.md`, trước khi viết đọc một lượt. Khung của bản tóm tắt là: một hai câu tổng thuật; liệt kê ba đến tám chủ đề theo thứ tự xuất hiện, mỗi chủ đề kèm thời gian bắt đầu ước chừng và hai ba câu nội dung; cuối cùng liệt kê những quan điểm, con số đáng ghi nhớ và sách hoặc tác phẩm được nhắc tới.
+4. **Viết bằng ngôn ngữ của nội dung gốc**, khi người dùng có yêu cầu khác thì theo người dùng.
+5. **Đọc lại**: viết xong đối chiếu với bản gốc xem một lượt: thứ tự có đúng không, có sót chủ đề nào không, thời gian và trích dẫn có tìm thấy trong bản gốc không.
 
 ## Chỗ dễ sai
 
-- 字幕只有文字,画面里的图表、演示和屏幕上的字读不到,写的时候不能说成看过画面。
-- 自动生成的字幕常有错字和断句错误,专有名词、人名和数字要结合上下文或简介核对。
-- 时间是根据字幕位置估的,就写「约第 23 分钟」,不写成精确到秒。
-- 听不清、字幕缺失的段落要标出来,不去补写。
+- Phụ đề chỉ có chữ, biểu đồ, phần trình diễn trong hình và chữ trên màn hình không đọc được, khi viết không được nói như thể đã xem hình.
+- Phụ đề tạo tự động thường có chữ sai và lỗi ngắt câu, tên riêng, tên người và con số phải kết hợp ngữ cảnh hoặc phần giới thiệu để kiểm tra.
+- Thời gian là ước tính dựa trên vị trí phụ đề thì viết "khoảng phút thứ 23", không viết chính xác đến giây.
+- Đoạn nghe không rõ, phụ đề bị thiếu phải đánh dấu ra, không tự viết bổ sung.
 
 ## Cách nhận biết đã xong (bằng chứng kiểm chứng)
 
-结果覆盖原内容的全部段落;每条引文和时间都能在取到的字幕或正文里找到。
+Kết quả bao phủ toàn bộ các đoạn của nội dung gốc; mỗi trích dẫn và thời gian đều tìm thấy được trong phụ đề hoặc nội dung chính đã lấy.
 
 ## Khi nào dừng lại và giao cho người dùng
 
-内容要登录或付费才能看,或者只有音频、没有任何文字稿时,告诉用户缺什么,请用户提供。
+Khi nội dung phải đăng nhập hoặc trả phí mới xem được, hoặc chỉ có âm thanh, không có bất kỳ bản ghi văn bản nào, hãy nói cho người dùng biết thiếu gì, mời người dùng cung cấp.

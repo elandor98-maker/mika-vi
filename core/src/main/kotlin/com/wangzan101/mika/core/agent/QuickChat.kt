@@ -101,6 +101,31 @@ object TaskClassifier {
         "foreground app is unknown", "unknown foreground", "open the target app first",
     )
 
+    /**
+     * Câu trả lời bỏ cuộc vì «mất mạng» rồi dừng/hỏi anh chọn (anh báo 23:57 25/12/2026:
+     * điện thoại vẫn có mạng, hộp cát phụ chưa cấp mạng mà mô hình kết luận máy mất mạng,
+     * đưa A/B/C rồi dừng). Đây KHÔNG phải câu trả lời cuối: AgentLoop chặn lại, bắt kiểm
+     * mạng thật, đổi đường mạng khác, phần không cần mạng làm tiếp trong hộp cát phụ.
+     */
+    fun networkGiveUp(replyText: String): Boolean {
+        val t = replyText.lowercase()
+        val claim = NETWORK_CLAIM_PHRASES.any { it in t }
+        val stop = NETWORK_STOP_PHRASES.any { it in t }
+        return claim && stop
+    }
+
+    private val NETWORK_CLAIM_PHRASES = listOf(
+        "không có mạng", "mất mạng", "không có internet", "mất internet", "không truy cập được internet",
+        "không gọi được dịch vụ", "không gọi dịch vụ", "máy cũng không có mạng", "điện thoại không có mạng",
+        "no internet", "no network", "offline nên", "vì offline", "cannot access the internet",
+    )
+
+    private val NETWORK_STOP_PHRASES = listOf(
+        "anh chọn", "chọn giúp em", "anh bật mạng", "bật mạng cho máy", "bật mạng lên",
+        "không làm được", "không thể làm", "không gọi", "hãy thử lại sau", "thử lại sau",
+        "please turn on", "turn on the network", "choose one", "pick one",
+    )
+
     private val ACTION_NEEDED_PHRASES = listOf(
         "cần mở", "phải mở", "cần vào ứng dụng", "cần dùng ứng dụng", "cần truy cập", "không thể tự mở",
         "không có quyền truy cập", "chưa có quyền", "không có quyền", "quyền điều khiển", "không điều khiển được",

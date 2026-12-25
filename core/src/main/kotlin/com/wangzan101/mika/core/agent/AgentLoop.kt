@@ -521,6 +521,7 @@ class AgentLoop(
         // Bỏ cuộc vì foreground unknown: chặn câu trả lời cuối, bắt tự phục hồi (tối đa 2 lần liên tiếp;
         // model gọi công cụ thật thì đếm lại từ đầu — xem chỗ reset sau khi có tool call).
         var foregroundNudges = 0
+        var networkNudges = 0
         fun facts() = ReviewFacts(acted, paymentHandedOver || recorder.outwardActs > 0, recorder.lastChangeMark?.let { !tools.readSince(it) } == true)
         media.clear()
         gapsNudged = false
@@ -714,6 +715,23 @@ class AgentLoop(
                     refreshOffer()
                     continue
                 }
+                // Bỏ cuộc vì «mất mạng» KHÔNG phải câu trả lời cuối (anh chốt 25/12/2026):
+                // hộp cát phụ chưa cấp mạng không có nghĩa điện thoại mất mạng. Kiểm mạng thật,
+                // đổi đường mạng khác; phần không cần mạng làm tiếp trong hộp cát phụ/môi
+                // trường riêng, xếp hàng phần cần mạng thử lại sau, không dừng hỏi A/B/C.
+                if (networkNudges < 2 && TaskClassifier.networkGiveUp(text)) {
+                    networkNudges++
+                    reducedTools = false
+                    toolsEscalated = true
+                    emit(RunEvent.State(now(), "network_recovery", ""))
+                    history += ctx.notice("network_recovery",
+                        "Do not end the task claiming there is no network, and do not ask the user to choose or to turn network on. " +
+                        "The sandbox network flag being off does NOT mean the phone is offline; your own reply reaching the user proves a model route works. " +
+                        "Verify real connectivity with a web/search/phone tool, switch to another network route or provider, and keep doing every part that needs no network inside the sandbox/workspace auxiliary environment (local files, local drawing, local computation). " +
+                        "Queue only the truly network-dependent part and retry it; finish everything else first, then report what is done and what is queued. Continue the same task now with your tools; do not repeat the previous message.")
+                    refreshOffer()
+                    continue
+                }
                 val before = beforeAccept(text)
                 if (before is BeforeAccept.Continue) {
                     history += ctx.notice(Feedback["before_accept_source"], before.note)
@@ -746,6 +764,7 @@ class AgentLoop(
             emptyNudged = false
             leakNudged = false
             foregroundNudges = 0
+            networkNudges = 0
             acted = true
             // 回答之后又做了别的:那个回答算有了下文
             answered = null

@@ -44,10 +44,22 @@ class SandboxState internal constructor(
     private val _status = MutableStateFlow(read())
     val status: StateFlow<SandboxStatus> = _status.asStateFlow()
 
-    /** 「允许沙箱联网」,默认关。 */
+    /**
+     * Cho phép hộp cát phụ dùng mạng: MẶC ĐỊNH BẬT (anh chốt 25/12/2026, máy của anh,
+     * anh toàn quyền; hộp cát tắt mạng làm mô hình tưởng điện thoại mất mạng rồi dừng).
+     * Máy cũ chưa từng tự tay tắt thì tự bật một lần; anh tự tắt trong Cài đặt thì giữ nguyên.
+     */
     var networkAllowed: Boolean
-        get() = settings()["networkAllowed"]?.jsonPrimitive?.booleanOrNull ?: false
-        set(value) { putSetting("networkAllowed", JsonPrimitive(value)); refresh() }
+        get() {
+            val st = settings()
+            if (st["networkChoiceV2"]?.jsonPrimitive?.booleanOrNull != true) return true
+            return st["networkAllowed"]?.jsonPrimitive?.booleanOrNull ?: true
+        }
+        set(value) {
+            putSetting("networkAllowed", JsonPrimitive(value))
+            putSetting("networkChoiceV2", JsonPrimitive(true))
+            refresh()
+        }
 
     /** 断网过滤器装不上时的原因(启动器自检得出);不挡安装,但断网时命令会被拒绝。 */
     val isolationIssue: String? get() = record()["isolationIssue"]?.jsonPrimitive?.contentOrNull
