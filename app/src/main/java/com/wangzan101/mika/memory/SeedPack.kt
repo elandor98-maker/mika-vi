@@ -36,7 +36,6 @@ import java.io.File
  */
 object SeedPack {
     const val FLAG_NAME = "seed_pack_v5_done"
-    private const val FLAG_V3_NAME = "seed_pack_v5_done"
 
     /** Một sự kiện nạp sẵn: nội dung + từ khoá để truy hồi. */
     private data class SeedFact(val kind: MemoryKind, val content: String, val keywords: List<String>)
@@ -251,9 +250,8 @@ object SeedPack {
         // không để cờ, lần sau thử lại.
         if (!store.reloadIfNeeded()) return false
         val existing = store.items.value.map { it.content }.toHashSet()
-        // Máy đã nạp gói v3: chỉ nạp thêm mục v4, mục cũ anh đã xoá không bị ghi lại.
-        val v3Done = flagFile.parentFile?.let { java.io.File(it, FLAG_V3_NAME).exists() } == true
-        for (fact in if (v3Done) FACTS_V4 else FACTS + FACTS_V4) {
+        // Gói v5 gộp tính tình + mọi việc anh làm + cách làm; mục đã có bỏ qua theo nội dung.
+        for (fact in FACTS) {
             if (fact.content in existing) continue
             val added = store.add(fact.kind, fact.content, fact.keywords, MemorySource("manual", atMs = now))
             if (added.isFailure) return false // ghi dở: không để cờ; lần sau mục đã có sẽ tự bỏ qua
