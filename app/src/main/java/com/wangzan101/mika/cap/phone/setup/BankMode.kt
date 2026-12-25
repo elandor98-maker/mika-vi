@@ -73,8 +73,8 @@ sealed interface BankRestoreResult {
  * đường ghi để tự bật lại Trợ năng. Chỉ khi trợ lý đã chết hẳn (khởi động lại máy, bị hệ thống giết) và app
  * cũng không có quyền tự ghi thì mới phải nhờ người dùng bật tay Tùy chọn nhà phát triển (thẻ trên màn hình chat).
  *
- * Ranh giới an toàn: chỉ chạm (a) thành phần trợ năng của CHÍNH app này trong danh sách, và (b) hai cài đặt
- * toàn cục `development_settings_enabled` / `adb_wifi_enabled`. Không đụng danh sách chặn ngân hàng hay app khác.
+ * Ranh giới an toàn: chỉ chạm (a) thành phần trợ năng của CHÍNH app này trong danh sách, và (b) ba cài đặt
+ * toàn cục `development_settings_enabled` / `adb_enabled` / `adb_wifi_enabled`. Không đụng danh sách chặn ngân hàng hay app khác.
  */
 class BankMode(
     context: Context,
@@ -177,17 +177,36 @@ class BankMode(
     private suspend fun removeOwnAccessibility(): BankStepResult =
         removeAccessibility(PermissionCommands.accessibilityService(app.packageName), "Phòng AI")
 
-    /** Bước (ii) của chiều tắt — luôn chạy SAU CÙNG vì ghi xong là kênh shell không khởi động thêm được nữa. */
+    /**
+     * Bước (ii) của chiều tắt — luôn chạy SAU CÙNG vì ghi xong là kênh shell không khởi động thêm được nữa.
+     * Tắt đủ ba cờ bank hay kiểm: gỡ lỗi không dây (adb_wifi_enabled) và gỡ lỗi USB (adb_enabled)
+     * TRƯỚC, Tùy chọn nhà phát triển (development_settings_enabled) SAU CÙNG. Lỗi cũ 3.22: chỉ ghi
+     * development_settings_enabled=0 nên adb_wifi_enabled vẫn =1, bank vẫn báo tắt gỡ lỗi không dây.
+     * Ghi xong đọc lại cả ba cờ mới kết luận Done.
+     */
     private suspend fun turnOffDeveloperOptions(): BankStepResult {
         val cr = app.contentResolver
-        if (!DeveloperSettings.developerOptions(cr)) return BankStepResult(BankStep.NotNeeded)
+        fun anyOn() = DeveloperSettings.developerOptions(cr) ||
+            DeveloperSettings.usbDebugging(cr) || DeveloperSettings.wirelessDebugging(cr)
+        if (!anyOn()) return BankStepResult(BankStep.NotNeeded)
         var wrote = canWriteSecureDirectly() && runCatching {
-            Settings.Global.putInt(cr, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0)
+            Settings.Global.putInt(cr, DeveloperSettings.ADB_WIFI_ENABLED, 0) &&
+                Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 0) &&
+                Settings.Global.putInt(cr, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0)
         }.getOrDefault(false)
-        if (!wrote) wrote = runShellCommands(listOf("settings put global development_settings_enabled 0"))
-        if (!wrote) return BankStepResult(BankStep.Failed, "không ghi được cài đặt nhà phát triển")
-        return if (!DeveloperSettings.developerOptions(cr)) BankStepResult(BankStep.Done)
-        else BankStepResult(BankStep.Failed, "đã ghi nhưng Tùy chọn nhà phát triển vẫn đang bật")
+        if (!wrote) wrote = runShellCommands(listOf(
+            "settings put global ${DeveloperSettings.ADB_WIFI_ENABLED} 0",
+            "settings put global adb_enabled 0",
+            "settings put global development_settings_enabled 0",
+        ))
+        if (!wrote) return BankStepResult(BankStep.Failed, "không ghi được cài đặt nhà phát triển/gỡ lỗi")
+        if (!anyOn()) return BankStepResult(BankStep.Done)
+        val still = listOfNotNull(
+            if (DeveloperSettings.wirelessDebugging(cr)) "gỡ lỗi không dây" else null,
+            if (DeveloperSettings.usbDebugging(cr)) "gỡ lỗi USB" else null,
+            if (DeveloperSettings.developerOptions(cr)) "Tùy chọn nhà phát triển" else null,
+        ).joinToString(", ")
+        return BankStepResult(BankStep.Failed, "đã ghi nhưng vẫn đang bật: $still")
     }
 
     /**
