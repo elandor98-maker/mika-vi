@@ -111,7 +111,9 @@ class LoopPoliciesTest {
     @Test fun revisitingOldStatesSuggestsAQuestionWhenUserChoiceIsMissing() {
         val first = StuckAdvice.next(StuckState(), StuckInput(listOf(warn("no_new_state")), null, "com.x")).first
         val advice = StuckAdvice.next(first, StuckInput(listOf(warn("no_new_state")), null, "com.x")).second
-        assertTrue(advice.orEmpty().contains("ask_user"))
+        // Anh chốt 25/12/2026: kẹt là đổi cách, thử ít nhất 3 đường khác nhau, không bỏ cuộc.
+        assertTrue(advice.orEmpty().contains("Switch to a genuinely different route"))
+        assertTrue(advice.orEmpty().contains("at least 3 genuinely different routes"))
     }
 
     @Test fun repeatedInputCountsPerPlace() {
