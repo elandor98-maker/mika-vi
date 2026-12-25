@@ -120,7 +120,7 @@ fun RunTimelineScreen(vm: RunTimelineViewModel, onBack: () -> Unit) {
                         }
                     }
                     item("trace") { RunTraceSection(vm.runId) }
-                    if (u.steps.isNotEmpty()) {
+                    if (u.steps.isNotEmpty() || u.header.running) {
                         item("label") { GroupLabel(trPlural(R.plurals.timeline_total_steps, u.steps.size)) }
                         item("steps") {
                             GroupCard {
@@ -207,10 +207,15 @@ private fun TimelineRow(s: TimelineStep, first: Boolean, last: Boolean, vm: RunT
     val c = MikaTheme.colors
     var open by rememberSaveable(s.step) { mutableStateOf(false) }
     val shot = s.screenshotId
-    val failed = s.result?.startsWith(stringResource(R.string.result_error_prefix)) == true
+    val failed = s.state == TimelineStepState.Failed
     StepItem(
-        if (failed) StepState.Failed else StepState.Done, first, last,
-        Modifier.then(if (shot != null) Modifier.clickable { open = !open } else Modifier),
+        when (s.state) {
+            TimelineStepState.Current -> StepState.Current
+            TimelineStepState.Paused -> StepState.Paused
+            TimelineStepState.Failed -> StepState.Failed
+            TimelineStepState.Done -> StepState.Done
+        }, first, last,
+        Modifier.clickable { open = !open },
         dotY = 20.dp,
     ) {
         Column(Modifier.fillMaxWidth().padding(end = 16.dp, top = 11.dp, bottom = 11.dp)) {
@@ -234,6 +239,9 @@ private fun TimelineRow(s: TimelineStep, first: Boolean, last: Boolean, vm: RunT
                 }
             }
             Text(RunTimelineViewModel.timingLabel(s.timing), Modifier.padding(top = 2.dp), style = MikaType.Hint, color = c.ink3)
+            s.phase?.takeIf { it.isNotBlank() }?.let {
+                Text(it, Modifier.padding(top = 2.dp), style = MikaType.Caption, color = c.accent, fontWeight = FontWeight.SemiBold)
+            }
             if (s.said.isNotEmpty()) {
                 Text(s.said, Modifier.padding(top = 3.dp), style = MikaType.Caption, color = c.ink2)
             }
@@ -251,12 +259,28 @@ private fun TimelineRow(s: TimelineStep, first: Boolean, last: Boolean, vm: RunT
                     s.tags.forEach { TagChip(it) }
                 }
             }
-            if (shot != null) {
-                Text(
-                    if (open) stringResource(R.string.timeline_hide_screen) else stringResource(R.string.timeline_show_screen), Modifier.padding(top = 6.dp),
-                    style = MikaType.Label, color = c.accent,
-                )
-                if (open) Shot(vm, shot, s.step)
+            Text(
+                if (open) stringResource(R.string.timeline_collapse_step) else stringResource(R.string.timeline_expand_step),
+                Modifier.padding(top = 6.dp), style = MikaType.Label, color = c.accent,
+            )
+            if (open) {
+                if (s.notes.isNotEmpty()) {
+                    Text(stringResource(R.string.timeline_detail_notes), Modifier.padding(top = 8.dp), style = MikaType.Label, color = c.ink3)
+                    s.notes.forEach { Text("• $it", Modifier.padding(top = 2.dp), style = MikaType.Caption, color = c.ink2) }
+                }
+                if (s.saidFull.isNotBlank()) {
+                    Text(stringResource(R.string.timeline_detail_said), Modifier.padding(top = 8.dp), style = MikaType.Label, color = c.ink3)
+                    Text(s.saidFull, Modifier.padding(top = 2.dp), style = MikaType.Caption, color = c.ink)
+                }
+                listOfNotNull(s.tool, s.detailFull).takeIf { it.isNotEmpty() }?.let {
+                    Text(stringResource(R.string.timeline_detail_tool), Modifier.padding(top = 8.dp), style = MikaType.Label, color = c.ink3)
+                    Text(it.joinToString("\n"), Modifier.padding(top = 2.dp), style = MikaType.Caption, color = c.ink2)
+                }
+                s.resultFull?.takeIf { it.isNotBlank() }?.let {
+                    Text(stringResource(R.string.timeline_detail_result), Modifier.padding(top = 8.dp), style = MikaType.Label, color = c.ink3)
+                    Text(it, Modifier.padding(top = 2.dp), style = MikaType.Caption, color = c.ink2)
+                }
+                if (shot != null) Shot(vm, shot, s.step)
             }
         }
     }
