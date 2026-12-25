@@ -90,7 +90,7 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
     /** 要起助手时替用户打开无线调试:只由 App 自己写系统设置(要起助手时没有别的连接可用)。 */
     val wirelessAutoOn: WirelessDebuggingAutoOn by lazy {
         WirelessDebuggingAutoOn(
-            wants = { consent().wants(RecoveryCapability.AutoWirelessDebugging) },
+            wants = { consent().wants(RecoveryCapability.AutoWirelessDebugging) && !BankMode.repairBlocked(app) },
             canWrite = { app.checkSelfPermission(PermissionCommands.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED },
             read = platform::wirelessDebugging,
             write = { DeveloperSettings.turnOnWirelessDebugging(app.contentResolver) },
