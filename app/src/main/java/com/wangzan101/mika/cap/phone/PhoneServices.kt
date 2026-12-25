@@ -16,7 +16,6 @@ import com.wangzan101.mika.settings.RecoverySettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -61,7 +60,7 @@ class PhoneServices(context: Context) {
         // ngay, để cửa sổ mã ghép mở ở bất kỳ màn hình nào (kể cả màn ẩn) cũng tự đọc + ghép,
         // không chờ anh vào Cài đặt bấm tay. Chỉ kích hoạt khi chuyển sang trạng thái hỏng này.
         scope.launch {
-            shellControl.status.distinctUntilChanged().collect { status ->
+            shellControl.status.collect { status ->
                 val reason = (status as? BuiltinShellStatus.Failed)?.reason
                 if (reason == BuiltinShellFailure.AuthorizationRevoked ||
                     reason == BuiltinShellFailure.KeyUnreadable
