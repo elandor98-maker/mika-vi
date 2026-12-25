@@ -43,11 +43,12 @@ class SeedPackTest {
         assertTrue(flag.exists())
 
         val items = store.items.value
-        assertEquals(4, items.size)
+        assertEquals(5, items.size)
         assertTrue(items.all { it.status == MemoryStatus.active })
         assertTrue(items.any { it.content.contains("Xiaomi 17T Pro") })
         assertTrue(items.any { it.content.contains("luôn trả lời bằng tiếng Việt") })
         assertTrue(items.any { it.content.contains("chỉ dùng các AI miễn phí") })
+        assertTrue(items.any { it.content.contains("kẹt một cách thì đổi cách khác") })
         assertTrue(items.any { it.content.contains("đối chiếu ít nhất 2 nguồn") })
 
         val seeded = skills.list()
@@ -68,7 +69,7 @@ class SeedPackTest {
         skills.remove("bat-tat-den-pin")
 
         assertTrue(SeedPack.seedIfNeeded(store, skills, flag, now))
-        assertEquals(3, store.items.value.size)
+        assertEquals(4, store.items.value.size)
         assertNull(skills.get("bat-tat-den-pin"))
         assertEquals(2, skills.list().size)
     }
@@ -80,8 +81,8 @@ class SeedPackTest {
         flag.delete()
         // Cờ mất nhưng dữ liệu còn: nhận ra theo nội dung/tên, không ghi trùng.
         assertTrue(SeedPack.seedIfNeeded(store, skills, flag, now))
-        assertEquals(4, store.items.value.size)
+        assertEquals(5, store.items.value.size)
         assertEquals(3, skills.list().size)
-        assertFalse(store.items.value.map { it.content }.toSet().size != 4)
+        assertFalse(store.items.value.map { it.content }.toSet().size != 5)
     }
 }
