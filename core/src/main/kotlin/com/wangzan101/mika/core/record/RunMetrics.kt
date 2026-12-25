@@ -53,6 +53,8 @@ data class RunMetrics(
     val outcome: String = UNFINISHED,
     val failKind: String? = null,
     val judged: String? = null,
+    /** Model that actually carried this job, in order (rotation shows as a chain). */
+    val models: List<String> = emptyList(),
 ) {
     val otherMs: Long get() = (totalMs - modelMs - observeMs - actMs).coerceAtLeast(0)
 
@@ -85,6 +87,9 @@ data class RunMetrics(
         private var retryMs = 0L
         private var steps = 0
         private var judged: String? = null
+        private val models = mutableListOf<String>()
+        private var startedModel: String? = null
+        private fun noteModel(m: String?) { val v=m?.trim().orEmpty(); if (v.isNotEmpty() && v !in models) models += v }
         private val tools = mutableListOf<Tool>()
         /** (来源, 步, 调用 id) → 活动种类(observe / act)。 */
         private val kinds = HashMap<Triple<String, Int, String?>, String>()
@@ -92,7 +97,7 @@ data class RunMetrics(
         fun add(e: RunEvent) {
             last = maxOf(last, e.atMs)
             when (e) {
-                is RunEvent.TaskStarted -> if (started == null) { started = e.atMs; goal = e.goal.take(GOAL_MAX) }
+                is RunEvent.TaskStarted -> if (started == null) { started = e.atMs; goal = e.goal.take(GOAL_MAX); startedModel = e.model }
                 is RunEvent.ModelReply -> {
                     calls++
                     if (e.role == ROLE_LIGHT || !e.acted) light++
@@ -103,6 +108,7 @@ data class RunMetrics(
                     modelMs += e.latencyMs.coerceAtLeast(0)
                     retryMs += e.retryWaitMs.coerceAtLeast(0)
                     if (e.acted) {
+                        noteModel(e.model)
                         steps = maxOf(steps, e.step)
                         feedback(e.repliedAtMs ?: e.atMs)
                     }
@@ -174,6 +180,7 @@ data class RunMetrics(
                 outcome = end?.outcome ?: UNFINISHED,
                 failKind = end?.kind,
                 judged = judged,
+                models = models.ifEmpty { listOfNotNull(startedModel?.trim()?.takeIf { it.isNotEmpty() }) },
             )
         }
     }
