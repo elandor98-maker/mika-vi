@@ -34,10 +34,19 @@ class QuickChatTest {
         assertEquals(TaskKind.Plain, TaskClassifier.classify("dịch câu này sang tiếng Anh: con mèo"))
     }
 
+    @Test fun continuationOrdersArePhoneAction() {
+        // Anh giục làm tiếp 25/12/2026: cấm rơi đường chat suông rồi báo chưa cấp quyền.
+        assertEquals(TaskKind.PhoneAction, TaskClassifier.classify("típ tục làm chứ sao dừng ?"))
+        assertEquals(TaskKind.PhoneAction, TaskClassifier.classify("e vào chat astra ở phiên và kéo lên đọc đi cho hiểu r làm đi"))
+        assertEquals(TaskKind.PhoneAction, TaskClassifier.classify("hoàn thiện tách ra để a chạy test cái e"))
+    }
+
     @Test fun needsPhoneActionDetectsEscalationPhrases() {
         assertTrue(TaskClassifier.needsPhoneAction("Em cần mở ứng dụng Cài đặt mới bật được đèn pin."))
         assertTrue(TaskClassifier.needsPhoneAction("Em không có dữ liệu thời gian thực để trả lời giá hôm nay."))
         assertTrue(TaskClassifier.needsPhoneAction("I need to search the web for that."))
+        assertTrue(TaskClassifier.needsPhoneAction("lượt này em chưa có quyền điều khiển máy nên không mở lại được"))
+        assertTrue(TaskClassifier.needsPhoneAction("I don't have permission to control the phone."))
         assertFalse(TaskClassifier.needsPhoneAction("Thủ đô của Pháp là Paris."))
     }
 
