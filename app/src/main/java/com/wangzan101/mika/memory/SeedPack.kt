@@ -35,7 +35,8 @@ import java.io.File
  *   theo nội dung/tên nên không ghi trùng.
  */
 object SeedPack {
-    const val FLAG_NAME = "seed_pack_v3_done"
+    const val FLAG_NAME = "seed_pack_v4_done"
+    private const val FLAG_V3_NAME = "seed_pack_v3_done"
 
     /** Một sự kiện nạp sẵn: nội dung + từ khoá để truy hồi. */
     private data class SeedFact(val kind: MemoryKind, val content: String, val keywords: List<String>)
@@ -95,6 +96,27 @@ object SeedPack {
             MemoryKind.preference,
             "Thước đo của anh là tiền/kết quả thật, không lấy số hoạt động làm thành tích; kiểm chứng trên máy thật đúng phiên bản anh mở, chưa kiểm được nói rõ. Anh thích Bitcoin, game đồ họa đẹp, giao diện tối giản hiện đại có điểm nhấn, cộng đồng Việt lớn, AI/tự động hóa thương mại hóa được; ưu tiên miễn phí. Mọi lời anh nói mọi phiên áp cho mọi phiên, nhớ lỗi cũ không tái phạm, không bắt anh dạy lần hai.",
             listOf("tính tình anh", "tiền thật", "kiểm chứng máy thật", "Bitcoin", "giao diện tối giản", "miễn phí"),
+        ),
+    )
+
+
+    // Gói v4 (anh nhấn 25/12/2026 17:00): mọi việc anh làm + luật nick chính/Zalo,
+    // bổ sung cho gói tính tình v3, ghi rõ nhớ kĩ mọi phiên.
+    private val FACTS_V4 = listOf(
+        SeedFact(
+            MemoryKind.fact,
+            "Mọi việc anh đang làm: web hoàn tiền hoa hồng Shopee (thương hiệu ngoài Hoàn Tiền Hoa Hồng Shopee, không để tên Phòng công khai, code khóa chỉ sửa khi anh lệnh đúng thay đổi đó, báo đơn theo từng đơn/khách), Facebook bán hàng bằng Page mỗi Page một chủ đề, TikTok bán hàng và điểm P, bán iPhone 13 và hàng CTV combo hạt Tết ưu tiên không ôm hàng anh tự quyết giá, CoTuongBot cờ tướng đánh với máy, Phòng AI và Một Chạm điều khiển điện thoại. Hồ cá đã bỏ hẳn, KDP đóng băng, không tự khởi động lại.",
+            listOf("việc của anh", "hoàn tiền Shopee", "Facebook Page", "TikTok", "iPhone 13", "CTV", "CoTuongBot"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "Nick Facebook chính Văn Phòng chỉ tạo Page và cấp quyền Page, tuyệt đối không đăng/nhắn/kết bạn/QR bằng trang cá nhân; Zalo của anh cấm nhắn/spam ai khi anh chưa lệnh rõ đúng việc đó.",
+            listOf("nick chính", "Văn Phòng", "Zalo", "không spam"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "Xóa/tắt một mục hay quyền của app thì chỉ tắt đúng mục đó, tuyệt đối không gỡ app/xóa dữ liệu khi anh không lệnh gỡ rõ. Đi ngân hàng nút tổng tắt hết Trợ năng và gỡ lỗi, xong tự bật lại full, anh không phải cài đặt tay.",
+            listOf("không gỡ app", "ngân hàng", "nút tổng", "tự bật lại"),
         ),
     )
 
@@ -190,7 +212,9 @@ object SeedPack {
         // không để cờ, lần sau thử lại.
         if (!store.reloadIfNeeded()) return false
         val existing = store.items.value.map { it.content }.toHashSet()
-        for (fact in FACTS) {
+        // Máy đã nạp gói v3: chỉ nạp thêm mục v4, mục cũ anh đã xoá không bị ghi lại.
+        val v3Done = flagFile.parentFile?.let { java.io.File(it, FLAG_V3_NAME).exists() } == true
+        for (fact in if (v3Done) FACTS_V4 else FACTS + FACTS_V4) {
             if (fact.content in existing) continue
             val added = store.add(fact.kind, fact.content, fact.keywords, MemorySource("manual", atMs = now))
             if (added.isFailure) return false // ghi dở: không để cờ; lần sau mục đã có sẽ tự bỏ qua
@@ -199,7 +223,7 @@ object SeedPack {
             if (skills.get(s.name) == null) skills.put(s)
         }
         flagFile.parentFile?.mkdirs()
-        flagFile.writeText("v3\n")
+        flagFile.writeText("v4\n")
         return true
     }
 
