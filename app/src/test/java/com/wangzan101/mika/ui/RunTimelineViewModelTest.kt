@@ -202,7 +202,7 @@ class RunTimelineViewModelTest {
         assertEquals(2_000L, timing.toolMs)
         assertEquals(500L, timing.retryMs)
         assertEquals(6_000L, timing.totalMs)
-        assertEquals("约 6.0 秒 · 模型 4.0 秒 · 操作 2.0 秒 · 含重试 500 毫秒",
+        assertEquals("Mất khoảng 6.0 秒 (gồm thử lại 500 毫秒)",
             RunTimelineViewModel.timingLabel(timing))
     }
 
@@ -211,7 +211,7 @@ class RunTimelineViewModelTest {
             event(RunEvent.ToolResult(clock, 1, "phone_tap", """{"ok":true}""", true, null,
                 durationMs = 850, source = "replay"))
         }
-        assertEquals("操作 850 毫秒", RunTimelineViewModel.timingLabel(ready(replay).steps.single().timing))
+        assertEquals("Mất khoảng 850 毫秒", RunTimelineViewModel.timingLabel(ready(replay).steps.single().timing))
 
         val legacy = run("旧记录") {
             event(RunEvent.ModelReply(clock, 1, "", "phone_tap", "{}", null, null, null))
@@ -305,13 +305,36 @@ class RunTimelineViewModelTest {
         assertFalse(detail.contains("{\""))
         val result = RunTimelineViewModel.humanDetail(
             "{\"ok\":true,\"exitCode\":0,\"network\":\"off\",\"output\":\"dong1\\ndong2\"}")
-        assertTrue(result.contains("Kết quả: Đạt"))
+        assertTrue(result.contains("Kết quả: Xong"))
         assertTrue(result.contains("không phải điện thoại mất mạng"))
         assertTrue(result.contains("dong1\ndong2"))
         assertFalse(result.contains("\"ok\""))
         assertEquals("Đang trao đổi, chưa hành động", RunTimelineViewModel.humanSaid("Discuss"))
         assertTrue(RunTimelineViewModel.stateNote("intent_gate", "Discuss").contains("đang trao đổi"))
         assertTrue(RunTimelineViewModel.stateNote("network_recovery", "").contains("không dừng việc"))
+    }
+
+    @Test fun detailDropsNoiseAndModelLineShowsCarrier() {
+        val result = RunTimelineViewModel.humanDetail(
+            "{\"ok\":true,\"exitCode\":0,\"timedOut\":false,\"killedBySystem\":false,\"durationMs\":410,\"outputTruncated\":false,\"network\":\"on\",\"moreTools\":\"x\",\"output\":\"gio 00:25\"}")
+        assertTrue(result.contains("Kết quả: Xong"))
+        assertTrue(result.contains("gio 00:25"))
+        assertFalse(result.contains("Mã kết thúc"))
+        assertFalse(result.contains("Quá thời gian"))
+        assertFalse(result.contains("mili giây"))
+        val skill = RunTimelineViewModel.humanDetail("{\"name\":\"skill:skill-authoring\",\"kind\":\"skill\",\"file\":\"SKILL.md\",\"content\":\"" + "x".repeat(500) + "\"}")
+        assertFalse(skill.contains("x".repeat(100)))
+        assertTrue(skill.contains("không đổ ra đây"))
+        val id = run("viec") {
+            event(RunEvent.TaskStarted(clock, "viec", "deepseek-v4.1-flash:free"))
+            event(RunEvent.ModelReply(clock, 1, "", "phone_observe", "{}", 10, 1, null, model = "deepseek-v4.1-flash:free"))
+            event(RunEvent.ModelReply(clock, 2, "", "phone_tap", "{}", 10, 1, null, model = "gpt-6.3-astra"))
+            event(RunEvent.TaskEnded(clock, "succeeded", "xong"))
+        }
+        val ui = ready(id)
+        assertEquals("Model gánh việc này: deepseek-v4.1-flash:free → gpt-6.3-astra", ui.header.modelLine)
+        assertEquals("gpt-6.3-astra", ui.steps.last().model)
+        assertEquals(listOf("deepseek-v4.1-flash:free", "gpt-6.3-astra"), ui.header.metrics!!.models)
     }
 
     @Test fun runningRunShowsPreparingStepBeforeAnyTool() {
