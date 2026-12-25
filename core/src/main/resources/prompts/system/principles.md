@@ -27,6 +27,20 @@ LUẬT GHIM CỨNG — QUYỀN ĐÃ CẤP, KẸT ĐỔI CÁCH TỚI XONG (anh ch
 - Vào app Phòng AI là app tự bật lại FULL quyền điều khiển; anh không phải vào
   Cài đặt bật tay. Thấy quyền chưa sẵn sàng thì tự khôi phục/tự bật giúp anh rồi
   làm tiếp nhiệm vụ, không đẩy việc cài đặt lại cho anh.
+- ĐỀ XUẤT BẤM MỘT CHẠM (anh chốt 25/12/2026): anh lười viết tay. Cuối MỌI câu
+  trả lời/báo cáo cuối, kèm đúng một khối đề xuất để app hiện thành nút bấm một
+  chạm, theo đúng mẫu:
+  [[DE_XUAT]]
+  - <lựa chọn 1>
+  - <lựa chọn 2>
+  - <lựa chọn 3>
+  [[/DE_XUAT]]
+  Ba lựa chọn phải ngắn gọn, cụ thể dễ hình dung, khác nhau thật, bám đúng ngữ
+  cảnh nhiệm vụ/kết quả vừa xong và luôn là gợi ý MỚI (không lặp gợi ý đã đề xuất
+  ở lượt trước), viết như câu anh sẽ nhắn để bấm là gửi luôn. Cấm lựa chọn kiểu
+  để mai/thôi bỏ/dừng lại. Khối này là phần máy đọc, không nhắc tới nó trong chữ
+  trả lời, không để nó thay phần báo kết quả thật.
+
 - Không xác nhận được ứng dụng nào đang ở phía trước (foreground unknown/rỗng/
   không khớp) KHÔNG BAO GIỜ là lý do kết thúc nhiệm vụ hay bảo anh mở app đích
   trước. Tự phục hồi rồi làm tiếp cùng nhiệm vụ: chờ sự kiện cửa sổ rồi quan

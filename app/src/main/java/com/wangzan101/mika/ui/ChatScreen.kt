@@ -502,6 +502,18 @@ fun ChatScreen(
         Column(
             Modifier.align(Alignment.BottomCenter).behindMenu(menuOpen) { lift.value }.onSizeChanged { composerHeight = it.height },
         ) {
+        // Đề xuất bấm một chạm (anh chốt 25/12/2026): lượt vừa xong + ô nhập trống thì hiện
+        // 3 lựa chọn ngắn bám ngữ cảnh, bấm là gửi luôn, anh không phải viết tay.
+        if (ui.composer == ComposerMode.Idle && input.isBlank() && ui.attachments.isEmpty() && !voiceHolding) {
+            val lastDone = ui.exchanges.lastOrNull()
+            val picks = when (val st = lastDone?.status) {
+                is ExchangeStatus.Done -> OneTapSuggestions.forExchange(lastDone.goal, st.answer, failed = false)
+                is ExchangeStatus.Failed -> OneTapSuggestions.forExchange(lastDone.goal, st.reason, failed = true)
+                is ExchangeStatus.Cancelled -> st.summary?.let { OneTapSuggestions.forExchange(lastDone.goal, it, failed = true) }.orEmpty()
+                else -> emptyList()
+            }
+            OneTapSuggestionBar(picks) { vm.send(it, check) }
+        }
         Composer(
             Modifier,
             backdrop = backdrop,
@@ -899,7 +911,7 @@ private val ChatThumbWidth = 110.dp
 @Composable
 private fun DraftText(text: String, generating: Boolean) {
     MarkdownText(
-        text, AnswerText.copy(color = MikaTheme.colors.ink),
+        OneTapSuggestions.clean(text), AnswerText.copy(color = MikaTheme.colors.ink),
         Modifier.fillMaxWidth().padding(bottom = 12.dp).answerSurface(), streaming = generating,
     )
 }
@@ -908,8 +920,8 @@ private fun DraftText(text: String, generating: Boolean) {
 @Composable
 private fun FinishedReply(text: String, key: String) {
     Box(Modifier.padding(bottom = 4.dp)) {
-        AnswerArea(key, text, Modifier.fillMaxWidth().answerSurface()) {
-            MarkdownText(text, AnswerText.copy(color = MikaTheme.colors.ink), streaming = false)
+        AnswerArea(key, OneTapSuggestions.clean(text), Modifier.fillMaxWidth().answerSurface()) {
+            MarkdownText(OneTapSuggestions.clean(text), AnswerText.copy(color = MikaTheme.colors.ink), streaming = false)
         }
     }
 }
@@ -1252,7 +1264,7 @@ private fun StatusCard(
         }
         // 长按整块回答弹菜单;复制、引用的只是回答的字,不带上面的提示和下面的来源
         is ExchangeStatus.Done -> Box(Modifier.padding(bottom = 12.dp)) {
-            AnswerArea(key, status.answer, Modifier.fillMaxWidth().answerSurface()) {
+            AnswerArea(key, OneTapSuggestions.clean(status.answer), Modifier.fillMaxWidth().answerSurface()) {
                 Column {
                     status.unverifiedLine?.let { line ->
                         Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1262,7 +1274,7 @@ private fun StatusCard(
                             Text(line, style = MikaType.Caption, fontWeight = FontWeight.SemiBold, color = MikaTheme.colors.ink2)
                         }
                     }
-                    MarkdownText(status.answer, AnswerText.copy(color = MikaTheme.colors.ink))
+                    MarkdownText(OneTapSuggestions.clean(status.answer), AnswerText.copy(color = MikaTheme.colors.ink))
                     // 来源:旧记录里模型写的依据文字,或运行记录里代码记下的来源;都没有就不显示
                     if (status.evidence != null || runId != null) SourceChip(status.evidence, runId, loadSource, openSource)
                 }
