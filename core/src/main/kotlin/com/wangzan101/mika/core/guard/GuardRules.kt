@@ -35,14 +35,14 @@ internal object GuardRules {
     fun repeatLadder(diagnostic: Boolean): List<Int> = if (diagnostic) listOf(6, 9, 15) else listOf(3, 6, 12)
 
     /** 动作没有效果的阶梯。 */
-    val NO_EFFECT_LADDER = listOf(3, 6, 9, 12)
+    val NO_EFFECT_LADDER = listOf(3, 6, 9, 18)
 
     /** 页面没变时重读的阶梯。 */
     val REREAD_LADDER = listOf(5, 8, 12)
 
     /** 连续失败的阶梯;不可恢复的失败另按 [UNRECOVERABLE_LADDER]。 */
-    val FAILURE_LADDER = listOf(2, 4, 8)
-    val UNRECOVERABLE_LADDER = listOf(1, 3)
+    val FAILURE_LADDER = listOf(2, 4, 12)
+    val UNRECOVERABLE_LADDER = listOf(1, 4, 10)
 
     /** 连续失败到这一次起,提醒里附上出路。 */
     const val FAILURE_WAYS_OUT = 4
