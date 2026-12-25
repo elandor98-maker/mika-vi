@@ -36,10 +36,11 @@ class LockStateTest {
         runCurrent()
         assertEquals(TaskState.Held(TaskGate.LOCKED), reported.last())
 
-        // 熄屏时不读,等 SCREEN_ON
+        // 熄屏/虚拟屏解锁也可能没有广播:锁着就持续重读系统真值
         val dark = reads
         repeat(5) { tick() }
-        assertEquals(dark, reads)
+        assertTrue(reads > dark)
+        assertFalse(passed)
 
         interactive = true
         lock.refresh() // SCREEN_ON 或 USER_PRESENT:亮了,锁屏界面还在
@@ -65,5 +66,19 @@ class LockStateTest {
         repeat(10) { tick() }
         assertEquals(start, reads)
         assertTrue(lock.locked.value)
+    }
+// 用户点继续/发 tin tiếp tục khi máy đã mở: resume phải重读, không卡 waiting_unlock cũ
+    @Test fun resumeRefreshesStaleLockedState() = runTest {
+        interactive = true
+        val lock = lockState()
+        val gate = TaskGate(lock.locked, MutableStateFlow(true), refreshLocked = lock::refresh) { true }
+        var passed = false
+        launch { gate.pass {}; passed = true }
+        runCurrent()
+        assertFalse(passed)
+        keyguardLocked = false // đã mở khóa thật nhưng chưa có广播/poll kịp
+        gate.resume()
+        runCurrent()
+        assertTrue(passed)
     }
 }
