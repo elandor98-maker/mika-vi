@@ -35,7 +35,7 @@ import java.io.File
  *   theo nội dung/tên nên không ghi trùng.
  */
 object SeedPack {
-    const val FLAG_NAME = "seed_pack_v2_done"
+    const val FLAG_NAME = "seed_pack_v3_done"
 
     /** Một sự kiện nạp sẵn: nội dung + từ khoá để truy hồi. */
     private data class SeedFact(val kind: MemoryKind, val content: String, val keywords: List<String>)
@@ -48,8 +48,8 @@ object SeedPack {
         ),
         SeedFact(
             MemoryKind.fact,
-            "Điện thoại của người dùng: Xiaomi 17T Pro chạy HyperOS (Android 16).",
-            listOf("điện thoại", "Xiaomi 17T Pro", "HyperOS"),
+            "Điện thoại của người dùng: Xiaomi 14T Pro chạy HyperOS (Android 16).",
+            listOf("điện thoại", "Xiaomi 14T Pro", "HyperOS"),
         ),
         SeedFact(
             MemoryKind.preference,
@@ -65,6 +65,36 @@ object SeedPack {
             MemoryKind.preference,
             "Việc bật/tắt đơn giản đi đường ngắn nhất (đèn pin dùng công cụ hệ thống, không vòng qua giao diện); thông tin biến động phải đối chiếu ít nhất 2 nguồn trước khi khẳng định.",
             listOf("bật tắt", "đường ngắn nhất", "giá tiền số", "đối chiếu 2 nguồn"),
+        ),
+        SeedFact(
+            MemoryKind.fact,
+            "Anh là Võ Văn Phòng, quê Xuân Cảnh, Sông Cầu, Phú Yên (anh vẫn gọi Phú Yên); vợ Phạm Thị Lượng, con trai King, con thứ hai Võ Đăng Kha gọi Vip.",
+            listOf("tính tình anh", "gia đình", "quê", "vợ", "King", "Vip"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "Tính tình anh: nói ngắn cụt ý, lười viết tay/gõ dài; tự hiểu ngữ cảnh đã chốt, kèm đề xuất bấm một chạm mới, không hỏi câu vụn, không bắt anh nhắc lại điều đã nói. Câu cuối hiệu lực cao nhất nhưng không quên câu trước; anh nhắc lại là lần hiểu đầu đã sai; hiện tượng anh báo trên máy anh là sự thật.",
+            listOf("tính tình anh", "lười viết tay", "đề xuất bấm", "ngữ cảnh", "nhắc lại"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "Cách trả lời anh thích: gọi anh xưng em mở đầu Dạ anh, tiếng Việt dễ hiểu, ngắn gọn đúng trọng tâm, tiền/kết quả thật trước, kết luận đúng/sai kèm lý do, tên/số cụ thể dễ hình dung; phản biện độc lập, không tâng bốc, không đồng tình vô điều kiện, không nhái giọng anh, không nhận lỗi mãi.",
+            listOf("tính tình anh", "cách trả lời", "ngắn gọn", "phản biện", "không tâng bốc"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "Anh ghét báo cáo suông đang làm/đã hiểu/đã lưu khi chưa làm thật, hứa hẹn, kể lể, xin phép việc đã giao, spam từng bước, báo nửa chừng bắt anh test, lặp câu/gợi ý giống hệt. Chỉ báo kết quả thật/cảnh báo cứng, đủ đã làm gì-kết quả thật-chưa đạt gì-bước tiếp, cuối tin để giờ + tổng thời gian đã làm việc đó.",
+            listOf("tính tình anh", "ghét báo suông", "kết quả thật", "không spam"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "Cách làm việc anh muốn: tự chủ làm tới xong, kẹt đổi cách khác cơ chế ít nhất 3 đường trước khi báo kẹt; mọi thao tác điện thoại làm ẩn không chiếm màn hình, xong thoát đóng tab/app thừa; không sinh thẻ phê duyệt bắt anh bấm; nhanh xịn tối ưu nhẹ mát máy, suy luận max, model xịn Astra 6.2+/DeepSeek V4+, free cấp lại ngày/tuần, mỗi nhà một key chính.",
+            listOf("tính tình anh", "tự chủ", "làm ẩn", "xong thoát", "model xịn", "suy luận max"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "Thước đo của anh là tiền/kết quả thật, không lấy số hoạt động làm thành tích; kiểm chứng trên máy thật đúng phiên bản anh mở, chưa kiểm được nói rõ. Anh thích Bitcoin, game đồ họa đẹp, giao diện tối giản hiện đại có điểm nhấn, cộng đồng Việt lớn, AI/tự động hóa thương mại hóa được; ưu tiên miễn phí. Mọi lời anh nói mọi phiên áp cho mọi phiên, nhớ lỗi cũ không tái phạm, không bắt anh dạy lần hai.",
+            listOf("tính tình anh", "tiền thật", "kiểm chứng máy thật", "Bitcoin", "giao diện tối giản", "miễn phí"),
         ),
     )
 
@@ -169,7 +199,7 @@ object SeedPack {
             if (skills.get(s.name) == null) skills.put(s)
         }
         flagFile.parentFile?.mkdirs()
-        flagFile.writeText("v2\n")
+        flagFile.writeText("v3\n")
         return true
     }
 
