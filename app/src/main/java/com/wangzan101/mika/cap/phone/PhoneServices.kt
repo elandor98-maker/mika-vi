@@ -10,7 +10,14 @@ import com.wangzan101.mika.cap.phone.shell.BuiltinShellConnection
 import com.wangzan101.mika.cap.phone.shell.HelperHub
 import com.wangzan101.mika.cap.phone.shell.SharedShell
 import com.wangzan101.mika.core.shell.BuiltinShellControl
+import com.wangzan101.mika.core.shell.BuiltinShellFailure
+import com.wangzan101.mika.core.shell.BuiltinShellStatus
 import com.wangzan101.mika.settings.RecoverySettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /**
  * 手机能力在 Mika 进程里的服务,由 App 建一份、经 [Owner] 给出:内置助手(交接落点、配对与看门狗、
@@ -46,6 +53,24 @@ class PhoneServices(context: Context) {
 
     /** «Đi ngân hàng» (v3.4): tắt/bật lại Tùy chọn nhà phát triển + Trợ năng của chính app cho khỏi bị app ngân hàng chặn. */
     val bankMode: BankMode by lazy { BankMode(app, shellManager, shellControl) }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    init {
+        // Ghép đôi bị hệ thống thu hồi/hết hạn (phone_unavailable): tự mở chế độ chờ ghép lại
+        // ngay, để cửa sổ mã ghép mở ở bất kỳ màn hình nào (kể cả màn ẩn) cũng tự đọc + ghép,
+        // không chờ anh vào Cài đặt bấm tay. Chỉ kích hoạt khi chuyển sang trạng thái hỏng này.
+        scope.launch {
+            shellControl.status.distinctUntilChanged().collect { status ->
+                val reason = (status as? BuiltinShellStatus.Failed)?.reason
+                if (reason == BuiltinShellFailure.AuthorizationRevoked ||
+                    reason == BuiltinShellFailure.KeyUnreadable
+                ) {
+                    runCatching { pairing.begin() }
+                }
+            }
+        }
+    }
 
     /** 给出进程里那一份的 Application。 */
     interface Owner {

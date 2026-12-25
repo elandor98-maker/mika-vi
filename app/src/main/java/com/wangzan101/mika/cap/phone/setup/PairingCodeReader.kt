@@ -2,7 +2,6 @@ package com.wangzan101.mika.cap.phone.setup
 
 import android.content.Context
 import android.util.Log
-import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility
 import com.wangzan101.mika.cap.phone.a11y.SystemPickers
@@ -42,7 +41,9 @@ internal object PairingCodeReader {
                 return@collectLatest
             }
             Log.i(TAG, "reading the pairing window of $settings")
-            service.eventsFor(Display.DEFAULT_DISPLAY)
+            // Nghe mọi màn hình: cửa sổ ghép có thể mở trên màn hình ảo ẩn
+            // (Muse/Phòng AI tự sửa ẩn), chỉ nghe màn chính là không thấy mã.
+            service.eventsAllDisplays()
                 .filter { it.packageName?.toString() == settings }
                 .map { }
                 .onStart { emit(Unit) }
@@ -68,9 +69,9 @@ internal object PairingCodeReader {
         }
     }
 
-    /** 每个系统设置窗口各读一次:配对码和端口要在同一个窗口里(配对窗口下面那页也有一个「IP:端口」)。 */
+    /** Đọc từng cửa sổ Cài đặt trên MỌI màn hình: mã và cổng phải cùng một cửa sổ. */
     private fun readings(service: ScreenAccessibility, settings: String): List<PairingScreenReading> =
-        service.windowsOn(Display.DEFAULT_DISPLAY).mapNotNull { w ->
+        service.windowsAllDisplays().mapNotNull { w ->
             val root = runCatching { w.root }.getOrNull() ?: return@mapNotNull null
             if (root.packageName?.toString() != settings) return@mapNotNull null
             PairingScreen.read(texts(root))

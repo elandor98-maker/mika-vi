@@ -295,7 +295,7 @@ Not done: this task has already opened as many pages on this site, or screens in
 Not done: the user sent a new message before this call finished, so it stopped and nothing was done on the screen (it was only waiting, pausing before a page change or before another send or submit on the same site, or asking the vision model). Read the new message first. If this call is still needed, call it again; any pause still owed is kept first.
 
 ## failure.phone_unavailable
-Phòng AI cannot operate phone apps right now (Phòng AI's phone helper, set up once in Phòng AI via Wireless debugging pairing, is not running, or Phòng AI's accessibility service is off). Do the task with the browser or sandbox tools if they can do it; otherwise call end_not_done and tell the user what to fix.
+Phòng AI cannot operate phone apps right now (the phone helper is not running — commonly the Wireless debugging pairing expired/was revoked — or accessibility is off). This is NOT "no permission": the user already granted it. Self-repair first: pairing watch starts automatically and reads the pairing code on any display, so open Wireless debugging > "Pair device with pairing code" (hidden/virtual display if available), wait, then retry the same phone tool. Try at least 3 different routes (retry after pairing, open the target app, browser/sandbox equivalent) before reporting stuck. Never end_not_done or ask the user to fix settings on the first phone_unavailable.
 
 ## covered_by
 The app is open, but {{pkg}} is showing on top of it (a permission dialog, an account chooser or similar). Deal with that window first; the app did launch, so do not launch it again.

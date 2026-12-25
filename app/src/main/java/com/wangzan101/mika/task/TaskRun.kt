@@ -11,6 +11,8 @@ import com.wangzan101.mika.core.action.OutwardPacing
 import com.wangzan101.mika.core.cap.phone.OperatingPace
 import com.wangzan101.mika.core.usage.RunUsageTally
 import com.wangzan101.mika.core.shell.AccessibilityRepair
+import com.wangzan101.mika.core.shell.BuiltinShellFailure
+import com.wangzan101.mika.core.shell.BuiltinShellStatus
 import com.wangzan101.mika.core.shell.HelperRestart
 import com.wangzan101.mika.ui.StatusCopy
 import com.wangzan101.mika.core.cap.sandbox.SandboxStatus
@@ -575,14 +577,25 @@ class TaskRun(
                 // 版本要求只属于手机操作;旧系统仍可聊天、使用网页和沙箱,也不应被引导去配对不支持的助手。
                 if (Build.VERSION.SDK_INT < Prerequisites.MIN_SDK) throw PhoneUnavailable(TaskService.TOO_OLD)
                 val conn = connection ?: phoneServices.sharedShell.acquire().also { connection = it }
-                val shell = withTimeoutOrNull(SHELL_WAIT_MS) { conn.shell.filterNotNull().first() }
-                    ?: run {
-                        phoneServices.setupPrompt.request()
-                        // 只用 USB 命令起过的助手停了:照实说要再运行命令,不让人去找无线调试
-                        throw PhoneUnavailable(
-                            if (phoneServices.shellControl.restart == HelperRestart.UsbCommand) NO_PHONE_HELPER_USB else NO_PHONE_HELPER,
-                        )
+                var shell = withTimeoutOrNull(SHELL_WAIT_MS) { conn.shell.filterNotNull().first() }
+                if (shell == null) {
+                    // Ghép đôi hết hạn/bị thu hồi: tự mở chờ ghép lại và chờ thêm trong cùng lượt gọi,
+                    // cửa sổ mã ghép mở trên màn hình nào cũng tự đọc được. Ghép xong là làm tiếp luôn,
+                    // không trả phone_unavailable rồi bắt anh sửa tay.
+                    val reason = (phoneServices.shellControl.status.value as? BuiltinShellStatus.Failed)?.reason
+                    if (reason == BuiltinShellFailure.AuthorizationRevoked ||
+                        reason == BuiltinShellFailure.KeyUnreadable
+                    ) {
+                        runCatching { phoneServices.pairing.begin() }
+                        shell = withTimeoutOrNull(REPAIR_WAIT_MS) { conn.shell.filterNotNull().first() }
                     }
+                }
+                if (shell == null) {
+                    phoneServices.setupPrompt.request()
+                    throw PhoneUnavailable(
+                        if (phoneServices.shellControl.restart == HelperRestart.UsbCommand) NO_PHONE_HELPER_USB else NO_PHONE_HELPER,
+                    )
+                }
                 // 服务卡在「开着却没运行」、正在自动重启时多等一会儿,修好了接着做,放弃了照常报错
                 val a11y = AccessibilityRepair.awaitService(ScreenAccessibility.instance, phoneServices.recovery.accessibilityRepair.phase, A11Y_WAIT_MS)
                     ?: throw PhoneUnavailable(StatusCopy.accessibilityUnavailable(phoneServices.recovery.accessibility.value.enabled))
@@ -1348,6 +1361,8 @@ class TaskRun(
         /** 网页界面时画中画取画面的间隔。 */
         const val WEB_FRAME_MS = 500L
         const val SHELL_WAIT_MS = 15_000L
+        /** Chờ ghép lại khi khóa bị thu hồi: đủ mở cửa sổ mã + tự đọc + trợ lý nền lên. */
+        const val REPAIR_WAIT_MS = 60_000L
         const val DISPLAY_RETRY_MS = 1_000L
         /** Mika 屏上的前台 App 两次重读之间至少隔这么久。 */
         const val FOREGROUND_GAP_MS = 300L

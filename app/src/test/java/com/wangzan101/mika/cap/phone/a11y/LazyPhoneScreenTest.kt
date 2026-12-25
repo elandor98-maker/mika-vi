@@ -48,6 +48,17 @@ class LazyPhoneScreenTest {
         assertFalse(screen.acquired)
     }
 
+    @Test fun backAndSystemCommandSurfacePhoneUnavailable() = runTest {
+        // Đường tự phục hồi phải báo đúng gốc ghép/trợ lý nền, không che thành no_app_open.
+        assertEquals(
+            ActionResult.Failed(LazyPhoneScreen.PHONE_UNAVAILABLE, "手机操作助手没在运行"),
+            screen.back(),
+        )
+        val cmd = screen.systemCommand("id")
+        assertEquals(LazyPhoneScreen.PHONE_UNAVAILABLE, cmd?.error)
+        assertEquals(2, attempts)
+    }
+
     @Test fun launchingAnAppConnectsOrSaysWhy() = runTest {
         assertEquals(ActionResult.Failed(LazyPhoneScreen.PHONE_UNAVAILABLE, "手机操作助手没在运行"), screen.openApp("a.b"))
         assertFalse(screen.acquired)

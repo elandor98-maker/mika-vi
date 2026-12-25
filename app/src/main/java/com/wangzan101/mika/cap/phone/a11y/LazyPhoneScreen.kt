@@ -90,8 +90,10 @@ class LazyPhoneScreen(
     override suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long) = port?.swipe(x1, y1, x2, y2, durationMs) ?: NO_APP_OPEN
     override suspend fun idleScroll(fraction: Double): Boolean = port?.idleScroll(fraction) ?: false
     override suspend fun gesture(paths: List<List<Pair<Int, Int>>>, durationMs: Long) = port?.gesture(paths, durationMs) ?: NO_APP_OPEN
-    override suspend fun back() = port?.back() ?: NO_APP_OPEN
-    override suspend fun pressKey(keyCode: Int) = port?.pressKey(keyCode) ?: NO_APP_OPEN
+    // Back/phím hệ thống là đường tự phục hồi: chưa nối được điện thoại thì phải thử nối
+    // và báo đúng phone_unavailable, không che thành no_app_open.
+    override suspend fun back() = built()?.back() ?: unavailable()
+    override suspend fun pressKey(keyCode: Int) = built()?.pressKey(keyCode) ?: unavailable()
     override suspend fun waitStable(timeoutMs: Long) = port?.waitStable(timeoutMs) ?: true
     override suspend fun awaitChange(timeoutMs: Long): Boolean = port?.awaitChange(timeoutMs) ?: super.awaitChange(timeoutMs)
     override suspend fun waitFor(condition: String, value: String?, timeoutMs: Long) = port?.waitFor(condition, value, timeoutMs) ?: false
@@ -106,9 +108,11 @@ class LazyPhoneScreen(
         return screen.watchEvents(kind, packageName, durationMs, maxEvents)
     }
     override suspend fun systemCommand(command: String): SystemCommandResult? {
-        val screen = built() as? AndroidScreen ?: return null
+        val screen = built() as? AndroidScreen
+            ?: return SystemCommandResult(-1, lastProblem.orEmpty(), PHONE_UNAVAILABLE)
         screen.ensureDisplay()
         return screen.systemCommand(command)
+            ?: SystemCommandResult(-1, "", "no_app_open")
     }
     override suspend fun listApps(): List<Pair<String, String>> = port?.listApps() ?: listApps.invoke()
     // 要问内置助手:没接上之前不为它去接(接不上会请用户设置),打开过 App 之后才有

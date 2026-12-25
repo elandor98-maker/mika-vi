@@ -267,6 +267,14 @@ class BankMode(
 
     /** Bật lại ngay (nút bấm trong Cài đặt / trên thẻ nhắc): Trợ năng + Tùy chọn nhà phát triển + gỡ lỗi không dây (best-effort). */
     suspend fun restore(): BankRestoreResult = mutex.withLock {
+        // Vào app/tự bật full là tắt luôn hạn thu hồi ủy quyền adb (0 = không hết hạn),
+        // kể cả khi mọi quyền đã bật đủ: đây là gốc phone_unavailable do ghép đôi hết hạn.
+        // Best-effort: chưa ghi được thì phần bật lại còn lại vẫn chạy, lần vào app sau thử tiếp.
+        if (canWriteSecureDirectly()) {
+            DeveloperSettings.disableAdbAuthorizationTimeout(app.contentResolver)
+        } else if (control.status.value == BuiltinShellStatus.Running) {
+            runShellCommands(listOf("settings put global ${DeveloperSettings.ADB_ALLOWED_CONNECTION_TIME} 0"))
+        }
         // Nút tổng/tile bấm bật lại phải ăn cả khi tắt tay trước đó (không có hẹn pending):
         // chỉ coi là đã bật khi hệ thống thật sự đang bật đủ.
         val motChamInstalled =

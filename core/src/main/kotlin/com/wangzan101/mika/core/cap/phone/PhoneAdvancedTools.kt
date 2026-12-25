@@ -329,6 +329,7 @@ internal object PhoneCommand : PhoneTool {
             put("hint", Feedback.format("system_command.refused", "use" to Feedback[purpose!!.feedbackKey]))
         })
         val result = ctx.screen.systemCommand(command) ?: return fail("no_app_open")
+        result.error?.let { return fail(it) }
         phone.commandFailures = if (result.exitCode == 0) 0 else phone.commandFailures + 1
         if (purpose != null) phone.commandSteered = true
         // 模仿专门工具的命令、连着失败的命令:第一次提醒换回专门工具,照样执行

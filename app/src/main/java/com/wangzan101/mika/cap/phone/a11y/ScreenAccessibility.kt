@@ -103,6 +103,18 @@ open class ScreenAccessibility : AccessibilityService() {
     fun windowsOn(displayId: Int): List<AccessibilityWindowInfo> =
         instance.value?.windowsOnAllDisplays?.get(displayId).orEmpty()
 
+    /**
+     * Mọi cửa sổ trên mọi màn hình (màn chính + màn hình ảo ẩn).
+     * Đọc mã ghép đôi phải dùng đường này: cửa sổ ghép mở trên màn ẩn thì
+     * chỉ đọc màn chính sẽ không bao giờ thấy mã, phone_unavailable không tự sửa được.
+     */
+    fun windowsAllDisplays(): List<AccessibilityWindowInfo> {
+        val all = instance.value?.windowsOnAllDisplays ?: return emptyList()
+        val out = ArrayList<AccessibilityWindowInfo>()
+        for (i in 0 until all.size()) out += all.valueAt(i)
+        return out
+    }
+
     /** 在指定屏上沿 [path] 做一次单指手势;完成返回 true,被取消或无法下发返回 false。 */
     suspend fun gesture(displayId: Int, path: Path, durationMs: Long): Boolean {
         return gesture(displayId, listOf(path), durationMs)
@@ -187,6 +199,9 @@ open class ScreenAccessibility : AccessibilityService() {
      */
     fun eventsFor(displayId: Int): Flow<AccessibilityEvent> =
         events.filter { it.displayId == displayId }.map { it.event }
+
+    /** Sự kiện Trợ năng trên mọi màn hình (đọc mã ghép đôi trên màn ẩn cũng phải nghe được). */
+    fun eventsAllDisplays(): Flow<AccessibilityEvent> = events.map { it.event }
 
     fun notificationEvents(): Flow<ScreenEvent> = notifications
 

@@ -137,7 +137,7 @@ data class ScreenEvent(val type: String, val packageName: String?, val text: Str
 data class VisibleTextLine(val text: String, val bounds: List<Int>, val confidence: Float? = null)
 
 /** 内置助手以 Android shell 身份执行命令的结果。 */
-data class SystemCommandResult(val exitCode: Int, val output: String)
+data class SystemCommandResult(val exitCode: Int, val output: String, val error: String? = null)
 
 /** 输入后读回输入框的核对结果;读不回来(密码框、读不到节点)为 UNKNOWN。 */
 enum class Verification(val wire: String) { MATCH("match"), MISMATCH("mismatch"), UNKNOWN("unknown") }

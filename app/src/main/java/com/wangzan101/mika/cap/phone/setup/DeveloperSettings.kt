@@ -14,6 +14,8 @@ import android.provider.Settings
 object DeveloperSettings {
     /** 原版的全局设置项;未公开常量,按名字读。 */
     const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
+    /** Hạn tự thu hồi ủy quyền adb; 0 = tắt thời gian chờ (không hết hạn ghép đôi). */
+    const val ADB_ALLOWED_CONNECTION_TIME = "adb_allowed_connection_time"
     /** 原版开发者选项里「无线调试」一行的 key,用来高亮。 */
     private const val WIRELESS_DEBUGGING_KEY = "toggle_adb_wireless"
     /** 原版开发者选项里「USB 调试」一行的 key。 */
@@ -53,6 +55,21 @@ object DeveloperSettings {
         runCatching { Settings.Global.putInt(cr, ADB_WIFI_ENABLED, 1) }.getOrDefault(false)
 
     fun usbDebugging(cr: ContentResolver): Boolean = Settings.Global.getInt(cr, Settings.Global.ADB_ENABLED, 0) == 1
+
+    /** Đã tắt tự thu hồi ủy quyền adb chưa (0 = không hết hạn). */
+    fun adbAuthorizationTimeoutDisabled(cr: ContentResolver): Boolean =
+        runCatching { Settings.Global.getLong(cr, ADB_ALLOWED_CONNECTION_TIME, -1L) == 0L }.getOrDefault(false)
+
+    /**
+     * Tắt thời gian chờ ủy quyền adb để ghép đôi không tự hết hạn sau 7 ngày
+     * (gốc lỗi phone_unavailable 25/12/2026: hệ thống thu hồi khóa, trợ lý nền không lên được).
+     * Cần WRITE_SECURE_SETTINGS; ghi xong đọc lại mới kết luận.
+     */
+    fun disableAdbAuthorizationTimeout(cr: ContentResolver): Boolean {
+        if (adbAuthorizationTimeoutDisabled(cr)) return true
+        val wrote = runCatching { Settings.Global.putLong(cr, ADB_ALLOWED_CONNECTION_TIME, 0L) }.getOrDefault(false)
+        return wrote && adbAuthorizationTimeoutDisabled(cr)
+    }
 
     /** 「关于手机」,版本号在这里(有的手机在它下面的「软件信息」里)。 */
     fun aboutPhone(): List<Intent> = listOf(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS), Intent(Settings.ACTION_SETTINGS))
