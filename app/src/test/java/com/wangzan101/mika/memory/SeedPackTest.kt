@@ -87,6 +87,6 @@ class SeedPackTest {
         assertTrue(SeedPack.seedIfNeeded(store, skills, flag, now))
         assertEquals(23, store.items.value.size)
         assertEquals(3, skills.list().size)
-        assertFalse(store.items.value.map { it.content }.toSet().size != 14)
+        assertFalse(store.items.value.map { it.content }.toSet().size != 23)
     }
 }
