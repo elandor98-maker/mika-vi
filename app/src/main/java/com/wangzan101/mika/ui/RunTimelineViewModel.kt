@@ -42,6 +42,8 @@ data class StepTiming(
  * 时间线的一行。[said] 是模型这一步说的话(截到 80 字),[tool] 是工具的中文说法,
  * [detail] 是参数里最能说明对象的那一个(记录里已脱敏,原样显示),[screenshotId] 是这一步存下的画面。
  */
+enum class TimelineStepState { Current, Paused, Done, Failed }
+
 data class TimelineStep(
     val step: Int,
     val said: String,
@@ -52,6 +54,12 @@ data class TimelineStep(
     val screenshotId: Int?,
     val activities: List<TimelineActivity> = emptyList(),
     val timing: StepTiming = StepTiming(),
+    val saidFull: String = said,
+    val detailFull: String? = detail,
+    val resultFull: String? = null,
+    val notes: List<String> = emptyList(),
+    val state: TimelineStepState = TimelineStepState.Done,
+    val phase: String? = null,
 )
 
 data class TimelineHeader(
@@ -127,7 +135,7 @@ class RunTimelineViewModel(
             usedMemory = resolveMemory(events.filterIsInstance<RunEvent.MemoryUsed>().lastOrNull()?.ids.orEmpty()),
             metrics = metrics,
         )
-        return TimelineUi.Ready(header, steps(events, toolLabels::label))
+        return TimelineUi.Ready(header, steps(events, toolLabels::label, header.running))
     }
 
     fun screen(screenshotId: Int): File? = store.screen(runId, screenshotId)
@@ -138,7 +146,7 @@ class RunTimelineViewModel(
         const val SAID_MAX = 80
 
         /** 按步号归组;没有步号的事件(核查、确认、接管、障碍)挂在它之前最近的一步上。 */
-        internal fun steps(events: List<RunEvent>, toolLabel: (String) -> String = { it }): List<TimelineStep> {
+        internal fun steps(events: List<RunEvent>, toolLabel: (String) -> String = { it }, running: Boolean = false): List<TimelineStep> {
             val rows = LinkedHashMap<Int, TimelineStep>()
             val modelTimes = mutableMapOf<Int, Long>()
             val retryTimes = mutableMapOf<Int, Long>()
@@ -146,6 +154,11 @@ class RunTimelineViewModel(
             var current: Int? = null
             fun at(step: Int) = rows.getOrPut(step) { TimelineStep(step, "", null, null, null, emptyList(), null) }.also { current = step }
             fun tag(t: Tag) { current?.let { s -> rows[s] = rows.getValue(s).let { it.copy(tags = it.tags + t) } } }
+            fun note(text: String, phase: String? = null, paused: Boolean = false) {
+                val row = at(current ?: 1)
+                rows[row.step] = row.copy(notes = row.notes + text, phase = phase ?: row.phase,
+                    state = if (paused) TimelineStepState.Paused else row.state)
+            }
             for (e in events) when (e) {
                 // 改派掉的轻量模型回复没执行,不进步骤;调用次数照算
                 is RunEvent.ModelReply -> {
@@ -156,9 +169,11 @@ class RunTimelineViewModel(
                         val row = at(e.step)
                         val said = listOf(row.said, e.text.trim()).filter { it.isNotEmpty() }.joinToString(" ")
                         rows[e.step] = row.copy(
-                            said = said,
+                            said = said, saidFull = said,
                             tool = e.tool?.let(toolLabel) ?: row.tool,
                             detail = e.argsJson?.let(::detailOf) ?: row.detail,
+                            detailFull = e.argsJson?.take(2000) ?: row.detailFull,
+                            phase = e.tool?.let { tr(R.string.timeline_phase_tool, toolLabel(it)) } ?: row.phase,
                         )
                     }
                 }
@@ -167,6 +182,7 @@ class RunTimelineViewModel(
                     val row = at(e.step)
                     rows[e.step] = row.copy(
                         result = resultLabel(e.resultJson, e.changed),
+                        resultFull = e.resultJson.take(2000),
                         tags = row.tags + guardTags(e.resultJson),
                         screenshotId = row.screenshotId ?: e.screenshotId,
                     )
@@ -182,24 +198,42 @@ class RunTimelineViewModel(
                     rows[e.step] = row.copy(activities = activities)
                 }
                 is RunEvent.Verifier -> tag(verifierTag(e.verdict))
-                is RunEvent.Confirmation -> tag(
+                is RunEvent.Confirmation -> { if (e.decision == null) note(tr(R.string.timeline_note_waiting_you), tr(R.string.timeline_phase_paused), paused = true); tag(
                     when (e.decision) {
                         "approved" -> Tag(tr(R.string.tag_approved), TagTone.Ok)
                         "declined", "declined_before" -> Tag(tr(R.string.tag_declined), TagTone.Bad)
                         else -> Tag(tr(R.string.tag_needs_ok), TagTone.Warn)
                     },
-                )
-                is RunEvent.Takeover -> tag(Tag(tr(R.string.tag_takeover), TagTone.Warn))
-                is RunEvent.Barrier -> tag(Tag(tr(R.string.tag_barrier), TagTone.Warn))
+                ) }
+                is RunEvent.Takeover -> { tag(Tag(tr(R.string.tag_takeover), TagTone.Warn)); note(tr(R.string.timeline_note_takeover, e.reason), tr(R.string.timeline_phase_paused), paused = true) }
+                is RunEvent.Barrier -> { tag(Tag(tr(R.string.tag_barrier), TagTone.Warn)); note(tr(R.string.timeline_note_barrier, e.kind), tr(R.string.timeline_phase_paused), paused = true) }
+                is RunEvent.TaskStarted -> note(tr(R.string.timeline_note_started, e.model), tr(R.string.timeline_phase_waiting_model))
+                is RunEvent.Criteria -> note(tr(R.string.timeline_note_criteria, e.criteria.size), tr(R.string.timeline_phase_preparing))
+                is RunEvent.MemoryUsed -> note(tr(R.string.timeline_note_memory, e.ids.size), tr(R.string.timeline_phase_preparing))
+                is RunEvent.SkillUsed -> note(tr(R.string.timeline_note_skill, e.name), tr(R.string.timeline_phase_preparing))
+                is RunEvent.MemorySaved -> note(tr(R.string.timeline_note_memory_saved, e.kind, e.status))
+                is RunEvent.State -> note(tr(R.string.timeline_note_state, e.name, e.detail), e.detail.ifBlank { e.name })
+                is RunEvent.Compressed -> note(tr(R.string.timeline_note_compressed, e.foldedSteps))
+                is RunEvent.TaskEnded -> note(tr(R.string.timeline_note_ended, e.answerOrReason.take(500)))
                 else -> Unit
             }
+            if (running && rows.isEmpty()) at(1).let { rows[1] = it.copy(phase = tr(R.string.timeline_phase_waiting_model), notes = listOf(tr(R.string.timeline_note_waiting_model))) }
+            val lastStep = rows.keys.maxOrNull()
             return rows.values.map { row ->
                 val results = toolTimes[row.step].orEmpty()
                 // do_steps 和复合工具也会记子动作;外层的 durationMs 已包含它们。
                 val outer = results.filter { it.source == "model" && it.durationMs > 0 }
                 val measured = (outer.ifEmpty { results.filter { it.durationMs > 0 } }).sumOf { it.durationMs }
+                val failed = row.result?.startsWith(tr(R.string.result_error_prefix)) == true
                 row.copy(
                     said = clipSaid(row.said),
+                    state = when {
+                        failed -> TimelineStepState.Failed
+                        running && row.step == lastStep && row.state == TimelineStepState.Paused -> TimelineStepState.Paused
+                        running && row.step == lastStep -> TimelineStepState.Current
+                        else -> TimelineStepState.Done
+                    },
+                    phase = if (running && row.step == lastStep && row.phase == null) tr(R.string.timeline_phase_waiting_model) else row.phase,
                     timing = StepTiming(modelTimes[row.step], measured.takeIf { it > 0 }, retryTimes[row.step] ?: 0),
                 )
             }
