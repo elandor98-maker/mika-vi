@@ -109,8 +109,9 @@ fun BankModeSettings() {
         "Cảnh báo: bật Trợ năng, Tùy chọn nhà phát triển hoặc gỡ lỗi không dây thì app ngân hàng thường chặn không cho vào. " +
             "Đi ngân hàng thì tắt hết (nút «Đi ngân hàng» dưới đây), rồi đóng hẳn app ngân hàng " +
             "(vuốt khỏi danh sách app gần đây) và mở lại. Tuyệt đối không gỡ Phòng AI — gỡ là mất " +
-            "dữ liệu và key đã lưu. Tắt là tắt bền: xong ngân hàng bấm «Bật lại quyền ngay» " +
-            "(hoặc ô Đi ngân hàng) mới khôi phục, mở lại app không tự bật.",
+            "dữ liệu và key đã lưu. Xong ngân hàng chỉ cần mở lại Phòng AI: app tự bật lại " +
+            "FULL quyền (Trợ năng + Tùy chọn nhà phát triển + gỡ lỗi không dây), anh không phải " +
+            "vào Cài đặt bật tay. Đừng mở Phòng AI trước khi vào ngân hàng kẻo quyền bật lại.",
     )
     MikaButton(
         "Mở cài đặt Trợ năng của Phòng AI", { openAccessibilitySettings(context) },
