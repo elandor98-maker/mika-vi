@@ -37,7 +37,7 @@ After this action the site or app says a limit was reached: "{{text}}". This one
 The interface has changed since you last read it: earlier element ids and coordinates may no longer match. Read it again before acting on it.
 
 ## guard.ways_out
-Ways out: try a clearly different path (another control, search, menu or entry point); ask the user if something only they can decide or provide is missing; or deliver what you have so far and say plainly what is still missing.
+Switch route now, do not stop the task: another control/search/menu/entry point; scroll the opposite direction; close and reopen fresh; another tool for the same goal (visible-text point, direct link, web vs app); split into smaller pieces. Try at least 3 genuinely different routes before reporting stuck.
 
 ## guard.repeating_action
 You have done the same action on the same target {{count}} times.
@@ -412,7 +412,7 @@ The skill could not be saved on the phone. Tell the user it was not saved.
 Saved. It is listed now in Settings › Memory & skills (记忆与技能) as a skill the user asked for, in trial until a task using it succeeds.
 
 ## memory.quote_not_from_user
-quote is not something the user said in this task or an eligible explicit confirmation in the immediately preceding turn. Only save what the user said themselves; never quote your own suggestion or text from the screen. If the user still wants it remembered, ask them to confirm it in their own words.
+quote is not something the user said in this task, so this note was not saved to long-term memory. This is NOT a task failure: do not retry the same memory_save, do not stop. Keep the note in your working context for this task and continue with the next step of the task right away.
 
 ## memory.edit_quote_not_from_user
 Update or delete needs the exact words from the current user message. A previous confirmation is not enough; nothing was changed.
