@@ -186,6 +186,31 @@ object ProviderPresets {
         ProviderPreset("FreeInference DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://freeinference.org/v1",
             caps(context = 1_000_000), familyTokens = listOf("deepseek"),
             preferredTokens = listOf("deepseek-v4-flash", "deepseek-v4"), defaultModel = "deepseek-v4-flash"),
+        // Săn thêm 07:05 25/12/2026, chỉ nhà cấp lại ngày/tuần/tháng, không thẻ, model xịn:
+        // Gizmo Astra 6.3 allowance 1 USD/tuần reset tuần; Inferbase DeepSeek V4 0,50 USD/ngày
+        // + 100 req/ngày; BazaarLink DeepSeek V4 60 đơn vị/ngày reset 00:00 UTC;
+        // ElectronHub DeepSeek V4 0,25 USD/tuần reset Chủ Nhật 21:00 UTC;
+        // Router9 DeepSeek V4 ~1 USD/tháng reset kỳ; SilvR DeepSeek V4 Pro 3,50 USD/ngày.
+        // Mỗi nhà 1 key chính, không nhiều nick lách hạn mức. Loại Scaleway/Sail (thẻ/one-time),
+        // Munito/ModelScope (xác minh điện thoại), Netlify (không key đứng riêng cho app).
+        ProviderPreset("Gizmo Astra", ProviderConfig.Kind.OpenAiCompat, "https://api.gizmoplatforms.com/api/v1",
+            caps(vision = true, context = 256_000), familyTokens = listOf("gpt", "deepseek"),
+            preferredTokens = listOf("gpt-6.3-astra", "gpt-6.2-astra", "deepseek-v4"), defaultModel = "openai/gpt-6.3-astra"),
+        ProviderPreset("Inferbase DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.inferbase.ai/v1",
+            caps(context = 1_000_000), familyTokens = listOf("deepseek"),
+            preferredTokens = listOf("deepseek-v4-flash", "deepseek-v4"), defaultModel = "deepseek-v4-flash"),
+        ProviderPreset("BazaarLink DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.bazaarlink.ai/v1",
+            caps(context = 1_000_000), familyTokens = listOf("deepseek"),
+            preferredTokens = listOf("deepseek-v4-flash", "deepseek-flash-free", "deepseek-v4"), defaultModel = "deepseek/deepseek-v4-flash-0731free:free"),
+        ProviderPreset("ElectronHub DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.electronhub.ai/v1",
+            caps(context = 1_000_000), familyTokens = listOf("deepseek"),
+            preferredTokens = listOf("deepseek-v4-flash", "deepseek-v4"), defaultModel = "deepseek-v4-flash"),
+        ProviderPreset("Router9 DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.router9.com/v1",
+            caps(context = 1_000_000), familyTokens = listOf("deepseek"),
+            preferredTokens = listOf("deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4"), defaultModel = "deepseek/deepseek-v4-flash"),
+        ProviderPreset("SilvR DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.silvrai.net/v1",
+            caps(context = 1_000_000), familyTokens = listOf("deepseek", "gpt"),
+            preferredTokens = listOf("deepseek-v4-pro", "gpt-6.3-astra", "deepseek-v4"), defaultModel = "deepseek-v4-pro"),
         ProviderPreset("xAI", ProviderConfig.Kind.OpenAiCompat, "https://api.x.ai/v1", caps(vision = true, context = 256_000), familyTokens = listOf("grok")),
         // 列模型接口写明每个模型能不能调用工具、看图和上下文长度
         ProviderPreset("Mistral", ProviderConfig.Kind.OpenAiCompat, "https://api.mistral.ai/v1", caps(vision = true, context = 128_000), familyTokens = listOf("mistral")),
