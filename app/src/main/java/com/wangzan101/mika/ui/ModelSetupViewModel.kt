@@ -626,6 +626,9 @@ class ModelSetupViewModel(
             val listed = withContext(io) { store.listModels(preset.kind, preset.baseUrl, key, preset.sessionHeader) }
             when (listed) {
                 is ModelListResult.Ok -> {
+                    // Danh sách rỗng không chứng minh key thuộc nhà này (có nhà liệt kê công
+                    // khai): còn nhà ứng viên khác thì thử tiếp, nhà cuối mới kết luận.
+                    if (listed.models.isEmpty() && index != candidates.lastIndex) continue
                     val note = withContext(io) { finishPasteKey(preset, key, listed.models) }
                     _state.update { snapshot(it.copy(pasteBusy = false, pasteKey = "", pasteNote = note)) }
                     return
@@ -652,7 +655,7 @@ class ModelSetupViewModel(
      * Trong lúc thử, nút bấm đang hiện sẵn chữ «Đang kiểm tra key…» nhờ [ModelSetupUi.pasteBusy].
      */
     private suspend fun probePasteKey(key: String) {
-        for (label in listOf("Gemini", "Groq", "Cerebras")) {
+        for (label in listOf("Gemini", "Groq", "Cerebras", "BazaarLink DeepSeek", "Token Harbor DeepSeek", "dl.new DeepSeek", "ElectronHub DeepSeek", "Aether Astra", "APIKO Astra")) {
             val p = ProviderPresets.all.firstOrNull { it.label == label } ?: continue
             val listed = withContext(io) { store.listModels(p.kind, p.baseUrl, key, p.sessionHeader) }
             if (listed is ModelListResult.Ok && listed.models.isNotEmpty()) {
