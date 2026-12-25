@@ -54,6 +54,7 @@ class TaskGate(
 
     /** 用户点了「继续」。只对点击之后才开始的、或正在进行的暂停有效;用户在页面上操作的那种暂停当场解除。 */
     fun resume() {
+        refreshLocked?.invoke() // 用户说继续/已解锁:先重读系统真值,别卡在旧的 waiting_unlock
         resumes.update { it + 1 }
         userOnPage.value = false
     }
