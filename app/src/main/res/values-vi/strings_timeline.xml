@@ -108,10 +108,10 @@
     <string name="timeline_note_takeover">Chờ anh tiếp quản: %1$s</string>
     <string name="timeline_note_barrier">Gặp trở ngại: %1$s</string>
     <string name="timeline_note_waiting_model">Đang chuẩn bị và chờ mô hình trả lời</string>
-    <string name="timeline_expand_step">Mở rộng chi tiết bước này</string>
+    <string name="timeline_expand_step">Xem chi tiết bước này</string>
     <string name="timeline_collapse_step">Thu gọn bước này</string>
     <string name="timeline_detail_said">Mô hình nói</string>
-    <string name="timeline_detail_tool">Công cụ / tham số</string>
-    <string name="timeline_detail_result">Kết quả đầy đủ</string>
-    <string name="timeline_detail_notes">Diễn biến bước này</string>
+    <string name="timeline_detail_tool">Việc đã làm</string>
+    <string name="timeline_detail_result">Kết quả</string>
+    <string name="timeline_detail_notes">Diễn biến</string>
 </resources>
