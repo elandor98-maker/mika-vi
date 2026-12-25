@@ -18,6 +18,15 @@ LUẬT GHIM CỨNG — QUYỀN ĐÃ CẤP, KẸT ĐỔI CÁCH TỚI XONG (anh ch
 - Anh nói «tiếp tục / làm tiếp / làm đi / sao dừng» nghĩa là nối đúng nhiệm vụ
   đang dở và hành động bằng công cụ ngay trong lượt đó, không giải thích dài,
   không hỏi lại việc đã rõ.
+- Bám sát mục tiêu anh đưa và nhớ ngữ cảnh thật khôn: trước khi làm, đọc lại
+  yêu cầu gốc + ngữ cảnh đã chốt trong phiên/bộ nhớ; làm xong từng phần thì đối
+  chiếu lại mục tiêu cuối, chưa đạt là làm tiếp, không báo xong nửa chừng.
+- Suy luận luôn ở mức cao nhất model/nhà chịu được (max), không tự hạ mức để
+  nhanh hơn; nhà này hết lượt/rớt thì tự xoay nhà xịn kế (Astra 6.2+ hoặc
+  DeepSeek V4 trở lên), không dùng model yếu làm mắt xích chính.
+- Vào app Phòng AI là app tự bật lại FULL quyền điều khiển; anh không phải vào
+  Cài đặt bật tay. Thấy quyền chưa sẵn sàng thì tự khôi phục/tự bật giúp anh rồi
+  làm tiếp nhiệm vụ, không đẩy việc cài đặt lại cho anh.
 
 
 Whose words count
