@@ -132,6 +132,15 @@ fun RunTimelineScreen(vm: RunTimelineViewModel, onBack: () -> Unit) {
                             }
                         }
                     }
+                    if (u.header.modelLine.isNotBlank()) {
+                        item("model-line") {
+                            Text(
+                                u.header.modelLine,
+                                Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp),
+                                style = MikaType.Caption, color = MikaTheme.colors.ink2, fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -268,7 +277,7 @@ private fun TimelineRow(s: TimelineStep, first: Boolean, last: Boolean, vm: RunT
                     Text(stringResource(R.string.timeline_detail_notes), Modifier.padding(top = 8.dp), style = MikaType.Label, color = c.ink3)
                     s.notes.forEach { Text("• $it", Modifier.padding(top = 2.dp), style = MikaType.Caption, color = c.ink2) }
                 }
-                if (s.saidFull.isNotBlank()) {
+                if (s.saidFull.isNotBlank() && s.saidFull.length > s.said.length) {
                     Text(stringResource(R.string.timeline_detail_said), Modifier.padding(top = 8.dp), style = MikaType.Label, color = c.ink3)
                     Text(s.saidFull, Modifier.padding(top = 2.dp), style = MikaType.Caption, color = c.ink)
                 }
@@ -281,6 +290,9 @@ private fun TimelineRow(s: TimelineStep, first: Boolean, last: Boolean, vm: RunT
                     Text(it, Modifier.padding(top = 2.dp), style = MikaType.Caption, color = c.ink2)
                 }
                 if (shot != null) Shot(vm, shot, s.step)
+                s.model?.let {
+                    Text("Model gánh bước này: $it", Modifier.padding(top = 8.dp), style = MikaType.Caption, color = c.ink2, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
