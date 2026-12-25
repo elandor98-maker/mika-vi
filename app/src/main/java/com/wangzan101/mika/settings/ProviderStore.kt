@@ -486,6 +486,9 @@ class ProviderStore(
                         lastErrorKind = (o["e"] as? JsonPrimitive)?.content,
                         lastErrorAtMs = (o["t"] as? JsonPrimitive)?.longOrNull ?: 0L,
                         cooldownUntilMs = (o["c"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                        servedCount = (o["s"] as? JsonPrimitive)?.intOrNull ?: 0,
+                        failCount = (o["f"] as? JsonPrimitive)?.intOrNull ?: 0,
+                        servedLatencyMs = (o["l"] as? JsonPrimitive)?.longOrNull ?: 0L,
                     )
                 }.take(keys[pid]?.size ?: 0)
             }.filterValues { it.isNotEmpty() }
@@ -502,6 +505,9 @@ class ProviderStore(
                             s.lastErrorKind?.let { put("e", it) }
                             if (s.lastErrorAtMs > 0) put("t", s.lastErrorAtMs)
                             if (s.cooldownUntilMs > 0) put("c", s.cooldownUntilMs)
+                            if (s.servedCount > 0) put("s", s.servedCount)
+                            if (s.failCount > 0) put("f", s.failCount)
+                            if (s.servedLatencyMs > 0) put("l", s.servedLatencyMs)
                         }
                     }
                 }
@@ -532,17 +538,21 @@ class ProviderStore(
     }
 
     /** Mắt xích vừa chạy ngon: xoá lỗi/cooldown đã ghi cho key đó (nó đã khoẻ lại). */
-    private fun noteKeyServed(link: ServingLink) {
-        val cur = _keyStatuses.value[link.providerId]?.getOrNull(link.keyIndex - 1) ?: return
-        if (cur.lastErrorKind == null && cur.cooldownUntilMs == 0L) return
-        updateKeyStatus(link.providerId, link.keyIndex) { it.copy(lastErrorKind = null, cooldownUntilMs = 0L) }
+    private fun noteKeyServed(link: ServingLink, latencyMs: Long = 0L) {
+        updateKeyStatus(link.providerId, link.keyIndex) {
+            it.copy(
+                lastErrorKind = null, cooldownUntilMs = 0L,
+                servedCount = it.servedCount + 1,
+                servedLatencyMs = it.servedLatencyMs + latencyMs.coerceAtLeast(0L),
+            )
+        }
     }
 
     /** Mắt xích vừa sập: ghi loại lỗi + thời điểm hết bị bỏ qua, để Cài đặt hiện chip «Hết lượt» / «Lỗi xác thực». */
     private fun noteKeyFailed(link: ServingLink, error: ModelError, cooldownUntilMs: Long) {
         val now = System.currentTimeMillis()
         updateKeyStatus(link.providerId, link.keyIndex) {
-            it.copy(lastErrorKind = keyErrorKind(error), lastErrorAtMs = now, cooldownUntilMs = cooldownUntilMs)
+            it.copy(lastErrorKind = keyErrorKind(error), lastErrorAtMs = now, cooldownUntilMs = cooldownUntilMs, failCount = it.failCount + 1)
         }
     }
 
@@ -978,7 +988,15 @@ class ProviderStore(
         // Suy luận LUÔN max — tuyệt đối không tự hạ khi trạm chập (anh chốt 23/12/2026, thay cơ
         // chế hạ mức cũ): trạm/key sập thì xoay key/nhóm khác, thử lại vô hạn ở mức tối đa của
         // từng model (ép ở buildMetered qua ReasoningOptions.forcedMax).
-        val built = chain.flatMap { cfg -> keyLinks(cfg, role, session).map { (m, link) -> Triple(m, link, cfg) } }
+        val builtRaw = chain.flatMap { cfg -> keyLinks(cfg, role, session).map { (m, link) -> Triple(m, link, cfg) } }
+        // Chấm key thông minh để chạy trước (26/12/2026): hạng model + tỉ lệ chạy ngon + tốc độ
+        // đo thật; nhà chính anh chọn được cộng điểm ưu tiên, key yếu/sập nhiều xuống cuối hàng.
+        val built = if (role == ModelRole.Main) {
+            builtRaw.withIndex().sortedByDescending { (idx, t) ->
+                val st = _keyStatuses.value[t.second.providerId]?.getOrNull(t.second.keyIndex - 1)
+                keyScore(st, t.second.model) + if (t.third.providerId == primary.providerId) 12.0 else 0.0 - idx * 0.01
+            }.map { it.value }
+        } else builtRaw
         // Kể cả chuỗi chỉ có MỘT mắt xích cũng bọc FailoverChatModel (nó ủy thác thẳng cho mắt xích đó,
         // hành vi gọi y hệt): nhờ vậy trạng thái key — đang chạy key nào, key nào vừa sập — luôn được
         // ghi nhận (v3.4), thay vì chỉ ghi khi có từ hai mắt xích trở lên.
@@ -999,12 +1017,12 @@ class ProviderStore(
                 }
                 noteKeyAttempt(link, role)
             },
-            onServed = { link ->
+            onServed = { link, latencyMs ->
                 if (role == ModelRole.Main) {
                     _chainWaitNote.value = null
                     onChainWaiting?.invoke(session.id, false)
                 }
-                noteKeyServed(link)
+                noteKeyServed(link, latencyMs)
             },
             onFailed = ::noteKeyFailed,
             onSwitch = if (role == ModelRole.Main) ::noteKeySwitch else { _, _, _ -> },
