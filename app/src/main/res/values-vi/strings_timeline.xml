@@ -92,4 +92,26 @@
     <string name="timeline_step_limit_value">%1$d / %2$d</string>
     <string name="timeline_token_budget">Hạn mức Token</string>
     <string name="timeline_token_budget_value">%1$s / %2$s</string>
+    <string name="timeline_phase_waiting_model">Đang chờ mô hình trả lời</string>
+    <string name="timeline_phase_preparing">Đang chuẩn bị</string>
+    <string name="timeline_phase_paused">Đang chờ anh / tạm dừng</string>
+    <string name="timeline_phase_tool">Đang gọi: %1$s</string>
+    <string name="timeline_note_started">Bắt đầu việc · mô hình %1$s</string>
+    <string name="timeline_note_criteria">Đã lập %1$d điều kiện xong việc</string>
+    <string name="timeline_note_memory">Đã nạp %1$d ký ức</string>
+    <string name="timeline_note_skill">Đã nạp kỹ năng: %1$s</string>
+    <string name="timeline_note_memory_saved">Đã lưu ký ức (%1$s · %2$s)</string>
+    <string name="timeline_note_state">Trạng thái %1$s: %2$s</string>
+    <string name="timeline_note_compressed">Đã nén ngữ cảnh %1$d bước cũ</string>
+    <string name="timeline_note_ended">Kết thúc: %1$s</string>
+    <string name="timeline_note_waiting_you">Đang chờ anh xác nhận</string>
+    <string name="timeline_note_takeover">Chờ anh tiếp quản: %1$s</string>
+    <string name="timeline_note_barrier">Gặp trở ngại: %1$s</string>
+    <string name="timeline_note_waiting_model">Đang chuẩn bị và chờ mô hình trả lời</string>
+    <string name="timeline_expand_step">Mở rộng chi tiết bước này</string>
+    <string name="timeline_collapse_step">Thu gọn bước này</string>
+    <string name="timeline_detail_said">Mô hình nói</string>
+    <string name="timeline_detail_tool">Công cụ / tham số</string>
+    <string name="timeline_detail_result">Kết quả đầy đủ</string>
+    <string name="timeline_detail_notes">Diễn biến bước này</string>
 </resources>
