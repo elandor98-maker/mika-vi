@@ -96,4 +96,26 @@
     <string name="timeline_step_limit_value">%1$d / %2$d</string>
     <string name="timeline_token_budget">Token budget</string>
     <string name="timeline_token_budget_value">%1$s / %2$s</string>
+    <string name="timeline_phase_waiting_model">Waiting for the model</string>
+    <string name="timeline_phase_preparing">Preparing</string>
+    <string name="timeline_phase_paused">Waiting for you / paused</string>
+    <string name="timeline_phase_tool">Calling: %1$s</string>
+    <string name="timeline_note_started">Started · model %1$s</string>
+    <string name="timeline_note_criteria">Set %1$d completion criteria</string>
+    <string name="timeline_note_memory">Loaded %1$d memories</string>
+    <string name="timeline_note_skill">Loaded skill: %1$s</string>
+    <string name="timeline_note_memory_saved">Saved memory (%1$s · %2$s)</string>
+    <string name="timeline_note_state">State %1$s: %2$s</string>
+    <string name="timeline_note_compressed">Compacted %1$d old steps</string>
+    <string name="timeline_note_ended">Ended: %1$s</string>
+    <string name="timeline_note_waiting_you">Waiting for your confirmation</string>
+    <string name="timeline_note_takeover">Waiting for you to take over: %1$s</string>
+    <string name="timeline_note_barrier">Barrier: %1$s</string>
+    <string name="timeline_note_waiting_model">Preparing and waiting for the model</string>
+    <string name="timeline_expand_step">Expand this step</string>
+    <string name="timeline_collapse_step">Collapse this step</string>
+    <string name="timeline_detail_said">Model said</string>
+    <string name="timeline_detail_tool">Tool / arguments</string>
+    <string name="timeline_detail_result">Full result</string>
+    <string name="timeline_detail_notes">Step events</string>
 </resources>
