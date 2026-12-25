@@ -28,6 +28,9 @@ object PasteKey {
             k.startsWith("AIza") -> byLabel("Gemini")
             k.startsWith("AQ.") -> byLabel("Gemini")
             k.startsWith("csk-") -> byLabel("Cerebras")
+            // BazaarLink phát key «sk-bl-…» (kiểm thật 25/12/2026): phải xét trước «sk-» chung,
+            // không thì bị nhận nhầm Xingchi Astra/OpenAI rồi báo key không hợp lệ.
+            k.startsWith("sk-bl-") -> byLabel("BazaarLink DeepSeek")
             // `sk-` chung: gán cho mẫu OpenAI (mẫu có sẵn trong danh sách). Ngoại lệ: `sk-ant-`
             // là Key Anthropic — KHÔNG được nhận nhầm thành OpenAI (Anthropic không có trong
             // mẫu dán key; trả về null để giao diện thử gọi từng hãng rồi mới báo không nhận ra).
@@ -43,12 +46,33 @@ object PasteKey {
      */
     fun candidatesFor(key: String, existingProviderNames: Set<String>): List<ProviderPreset> {
         val k = key.trim()
-        if (k.startsWith("sk-") && !k.startsWith("sk-ant-") && !k.startsWith("sk-or-") &&
-            "Xingchi Astra" in existingProviderNames && "OpenAI" !in existingProviderNames
-        ) {
-            return listOfNotNull(byLabel("Xingchi Astra"))
+        val first = when {
+            k.startsWith("sk-") && !k.startsWith("sk-ant-") && !k.startsWith("sk-or-") &&
+                !k.startsWith("sk-bl-") &&
+                "Xingchi Astra" in existingProviderNames && "OpenAI" !in existingProviderNames ->
+                byLabel("Xingchi Astra")
+            else -> presetFor(k)
         }
-        return listOfNotNull(presetFor(k))
+        if (first == null) return emptyList()
+        // Key «sk-» chung không tự nói được hãng: nhà đầu tiên từ chối thì THỬ TIẾP các nhà
+        // còn lại (nhà đã nối trước, rồi các nhà xịn cấp lại ngày/tuần anh hay dùng), không
+        // dừng ở nhà đầu rồi báo key hỏng (lỗi thật 25/12/2026: key BazaarLink bị Xingchi từ
+        // chối là dừng). Tiền tố đặc thù (gsk_/sk-or-/AIza/AQ./csk-/sk-bl-) đã chắc hãng thì
+        // chỉ thử đúng nhà đó, không gửi key đi nơi khác.
+        val genericSk = k.startsWith("sk-") && !k.startsWith("sk-ant-") &&
+            !k.startsWith("sk-or-") && !k.startsWith("sk-bl-")
+        if (!genericSk) return listOf(first)
+        val connected = ProviderPresets.all.filter {
+            it.label in existingProviderNames && !it.selfHosted && it.baseUrl.isNotEmpty()
+        }
+        val curated = listOf(
+            "BazaarLink DeepSeek", "Token Harbor DeepSeek", "dl.new DeepSeek",
+            "ElectronHub DeepSeek", "Aether Astra", "APIKO Astra", "1min.AI Astra",
+            "Inferaft DeepSeek", "OrcaRouter DeepSeek", "Vaaya DeepSeek", "Zro DeepSeek",
+            "SilvR DeepSeek", "Router9 DeepSeek", "Inferbase DeepSeek", "Faceb.ai Astra",
+            "OpenAI",
+        ).mapNotNull { byLabel(it) }
+        return (listOf(first) + connected + curated).distinctBy { it.label }
     }
 
     private fun byLabel(label: String): ProviderPreset? = ProviderPresets.all.firstOrNull { it.label == label }
