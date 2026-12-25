@@ -49,7 +49,7 @@ class FailoverChatModel(
     /** Một mắt xích bắt đầu được gọi dùng. */
     private val onAttempt: (ServingLink) -> Unit = {},
     /** Một mắt xích vừa chạy ngon một lần gọi. */
-    private val onServed: (ServingLink) -> Unit = {},
+    private val onServed: (ServingLink, Long) -> Unit = { _, _ -> },
     /** Một mắt xích vừa sập vì lỗi đáng chuyển nhà; kèm thời điểm nó hết bị bỏ qua (cooldown). */
     private val onFailed: (ServingLink, ModelError, Long) -> Unit = { _, _, _ -> },
     /** Vừa chuyển từ một mắt xích sang mắt xích KHÁC vì lỗi hết lượt / key chết; lần chọn đầu tiên của một lượt không tính. */
@@ -188,9 +188,10 @@ class FailoverChatModel(
             }
             val pass = if (neverStop) due else due.ifEmpty { order }
             for (i in pass) {
+                val attemptStart = nowMs()
                 when (val r = attempt(i)) {
                     is AttemptResult.Ok -> {
-                        onServedLink(i)
+                        onServedLink(i, (nowMs() - attemptStart).coerceAtLeast(0L))
                         return r.reply
                     }
                     is AttemptResult.Fail -> {
@@ -349,8 +350,8 @@ class FailoverChatModel(
     }
 
     /** Mắt xích [i] vừa chạy ngon: báo [onServed], và nếu trước đó có mắt xích KHÁC sập vì hết lượt / key chết thì báo [onSwitch]. */
-    private fun onServedLink(i: Int) {
-        linkIds.getOrNull(i)?.let(onServed)
+    private fun onServedLink(i: Int, latencyMs: Long) {
+        linkIds.getOrNull(i)?.let { onServed(it, latencyMs) }
         val from = pendingSwitchFrom
         val error = pendingSwitchError
         pendingSwitchFrom = -1
