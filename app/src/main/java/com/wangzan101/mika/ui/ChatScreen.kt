@@ -422,7 +422,20 @@ fun ChatScreen(
                 // 别的对话里还有任务在跑(并行时):菜单上一个小圆点,侧栏「进行中」里能切过去
                 leftBadge = others.isNotEmpty(),
                 right = {
-                    BarIconButton(MikaIcons.Shield, "Đi ngân hàng: tắt hết quyền", { bankConfirmOff = true })
+                    BarIconButton(
+                        MikaIcons.Shield,
+                        if (bankPending) "Bật lại quyền điều khiển" else "Đi ngân hàng: tắt hết quyền",
+                        {
+                            if (bankPending) {
+                                val bank = bankMode
+                                if (bank == null) bankOffNote = "Chưa bật lại được: phần điều khiển điện thoại chưa sẵn sàng."
+                                else scope.launch {
+                                    bankOffNote = bankRestoreSummary(bank.restore())
+                                        ?: "Đã bật lại đủ quyền điều khiển điện thoại."
+                                }
+                            } else bankConfirmOff = true
+                        },
+                    )
                     BarIconButton(MikaIcons.Paperclip, stringResource(R.string.file_library_title), onOpenFiles)
                     BarIconButton(MikaIcons.New, stringResource(R.string.chat_new), { vm.newConversation() }, enabled = vm.canSwitch())
                 },
@@ -663,7 +676,7 @@ fun ChatScreen(
             onDismissRequest = { bankConfirmOff = false },
             title = { Text("Tắt hết quyền để đi ngân hàng?") },
             text = {
-                Text("App sẽ tắt Trợ năng của Phòng AI và Tùy chọn nhà phát triển để anh vào ngân hàng không bị chặn. Trong lúc tắt, Phòng AI không điều khiển điện thoại được (trò chuyện vẫn bình thường). Mở lại app, quyền sẽ tự bật lại.")
+                Text("App sẽ tắt TẤT CẢ Trợ năng, Tùy chọn nhà phát triển và gỡ lỗi USB/không dây để anh vào ngân hàng không bị chặn. Trong lúc tắt, Phòng AI không điều khiển điện thoại được (trò chuyện vẫn bình thường). Xong ngân hàng bấm khiên hoặc «Bật lại quyền ngay» trong Cài đặt để khôi phục.")
             },
             confirmButton = {
                 TextButton({
