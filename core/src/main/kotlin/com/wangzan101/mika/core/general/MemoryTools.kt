@@ -33,6 +33,16 @@ import kotlinx.serialization.json.put
 
 private const val MEMORY_SEARCH_LIMIT = 8
 
+/**
+ * Lưu/sửa bộ nhớ bị từ chối KHÔNG phải thao tác trên điện thoại thất bại (anh chốt 25/12/2026):
+ * không tính vào giám sát «thất bại liên tiếp» để nó chặn cả nhiệm vụ; model đổi cách — giữ
+ * ghi chú trong ngữ cảnh việc và đi tiếp — thay vì lưu lại y hệt rồi dừng.
+ */
+private fun memoryFail(error: String, message: String) = ToolExecution(buildJsonObject {
+    put("ok", false); put("error", error); put("message", message)
+    put("recoverable", true); put("counts_as_failure", false)
+})
+
 /** 记忆和用户本次说过的话都给了才提供。 */
 private fun memoryOn(ctx: ToolContext) = ctx.config.memory != null && ctx.config.utterances != null
 
@@ -92,11 +102,11 @@ internal object MemorySave : AgentTool {
         val keywords = a.strList("keywords", 0, MemoryStore.MAX_KEYWORDS, itemMax = 30) ?: emptyList()
         val utterances = ctx.config.utterances!!
         // 引文出自本轮用户原话,或严格登记的上一轮明确确认;屏幕、网页和助手建议本身都不算
-        if (!utterances.containsMemoryQuote(quote)) return fail("quote_not_from_user",
-            Feedback["memory.quote_not_from_user"], recoverable = false)
+        if (!utterances.containsMemoryQuote(quote)) return memoryFail("quote_not_from_user",
+            Feedback["memory.quote_not_from_user"])
         // 引文对上了,内容里的具体值(地址、号码、名字)也得是用户说过的,不能从屏幕上补
-        if ((listOf(content) + keywords).any { utterances.unsupportedMemorySpecifics(it, quote).isNotEmpty() }) return fail("content_not_from_user",
-            Feedback["memory.content_not_from_user"], recoverable = false)
+        if ((listOf(content) + keywords).any { utterances.unsupportedMemorySpecifics(it, quote).isNotEmpty() }) return memoryFail("content_not_from_user",
+            Feedback["memory.content_not_from_user"])
         val store = ctx.config.memory!!
         val added = store.add(kind, content, keywords, MemorySource("user_said", quote.trim(), ctx.config.conversationId, store.clock(),
             ctx.config.runSpec?.provenance?.origin?.name))
@@ -105,9 +115,9 @@ internal object MemorySave : AgentTool {
             onSuccess = { c -> ok { put("id", c.item.id); put("kind", c.item.kind.name); put("status", c.item.status.name) } },
             onFailure = { e ->
                 when ((e as? MemoryRejected)?.code) {
-                    "sensitive" -> fail("sensitive", Feedback["memory.sensitive"], recoverable = false)
-                    "memory_full" -> fail("memory_full", Feedback["memory.full"], recoverable = false)
-                    "unavailable" -> fail("memory_unavailable", Feedback["memory.unavailable"], recoverable = false)
+                    "sensitive" -> memoryFail("sensitive", Feedback["memory.sensitive"])
+                    "memory_full" -> memoryFail("memory_full", Feedback["memory.full"])
+                    "unavailable" -> memoryFail("memory_unavailable", Feedback["memory.unavailable"])
                     "too_long" -> throw ArgError("content", "must be 1-${MemoryStore.MAX_CONTENT} characters")
                     else -> throw e
                 }
@@ -145,23 +155,23 @@ internal object MemoryEdit : AgentTool {
         val utterances = ctx.config.utterances!!
         // 用含引文的完整原话判断否定，避免模型只摘出「不要删除」里的「删除」。
         val messages = utterances.matchingCurrentMessages(quote)
-        if (messages.isEmpty()) return fail("quote_not_from_user", Feedback["memory.edit_quote_not_from_user"], recoverable = false)
+        if (messages.isEmpty()) return memoryFail("quote_not_from_user", Feedback["memory.edit_quote_not_from_user"])
         val (request, negation) = when (op) {
             "update" -> UPDATE_REQUEST to UPDATE_NEGATION
             "delete" -> DELETE_REQUEST to DELETE_NEGATION
             else -> throw ArgError("op", "must be update or delete")
         }
         val requested = request.containsMatchIn(quote) && messages.none(negation::containsMatchIn)
-        if (!requested) return fail("edit_not_requested", Feedback["memory.edit_not_requested"], recoverable = false)
+        if (!requested) return memoryFail("edit_not_requested", Feedback["memory.edit_not_requested"])
         val candidates = ctx.memorySearchCandidates()
         if (candidates == null || id !in candidates) {
-            return fail("not_found", Feedback["memory.not_found"], recoverable = true)
+            return memoryFail("not_found", Feedback["memory.not_found"])
         }
         if (candidates.size > 1 && !quotesExactId(quote, id)) {
-            return fail("ambiguous_target", Feedback["memory.ambiguous_target"], recoverable = false)
+            return memoryFail("ambiguous_target", Feedback["memory.ambiguous_target"])
         }
         if (op == "update" && (listOf(content!!) + keywords.orEmpty()).any { utterances.unsupportedSpecifics(it, quote).isNotEmpty() }) {
-            return fail("content_not_from_user", Feedback["memory.content_not_from_user"], recoverable = false)
+            return memoryFail("content_not_from_user", Feedback["memory.content_not_from_user"])
         }
         val store = ctx.config.memory!!
         val changed: Result<Change> = when (op) {
@@ -184,10 +194,10 @@ internal object MemoryEdit : AgentTool {
             },
             onFailure = { e ->
                 when ((e as? MemoryRejected)?.code) {
-                    "sensitive" -> fail("sensitive", Feedback["memory.sensitive"], recoverable = false)
-                    "unavailable" -> fail("memory_unavailable", Feedback["memory.unavailable"], recoverable = false)
-                    "not_found" -> fail("not_found", Feedback["memory.not_found"], recoverable = true)
-                    "duplicate_id" -> fail("ambiguous_target", Feedback["memory.ambiguous_target"], recoverable = false)
+                    "sensitive" -> memoryFail("sensitive", Feedback["memory.sensitive"])
+                    "unavailable" -> memoryFail("memory_unavailable", Feedback["memory.unavailable"])
+                    "not_found" -> memoryFail("not_found", Feedback["memory.not_found"])
+                    "duplicate_id" -> memoryFail("ambiguous_target", Feedback["memory.ambiguous_target"])
                     "too_long" -> throw ArgError("content", "must be 1-${MemoryStore.MAX_CONTENT} characters")
                     else -> throw e
                 }
