@@ -252,9 +252,13 @@ class BankMode(
         scope.launch(NonCancellable) { runCatching { turnOff() } }
     }
 
-    /** Thử bật lại khi app mở / quay lại màn hình trò chuyện; gọi dồn dập thì cách nhau tối thiểu vài giây. */
+    /**
+     * Vào app là tự bật lại FULL quyền (anh chốt 25/12/2026), kể cả khi anh tắt tay
+     * trong Cài đặt hệ thống chứ không qua nút ngân hàng (không có hẹn pending).
+     * Đã bật đủ thì restore() tự nhận AlreadyOn, không ghi thừa. Gọi dồn dập thì
+     * cách nhau tối thiểu vài giây.
+     */
     suspend fun restoreOnLaunch() {
-        if (!pendingRestore.value) return
         val now = System.currentTimeMillis()
         if (now - lastRestoreAttemptMs < RESTORE_THROTTLE_MS) return
         lastRestoreAttemptMs = now
