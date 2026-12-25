@@ -68,12 +68,32 @@ class ProviderPresetsTest {
         assertFalse(deepseek.capabilities.vision)
     }
 
-    /** 预置的思考档位只来自官方文档:DeepSeek 的 reasoning_effort 可能值是 none/low/high/max(none 关思考),别名不预置。 */
+    /** Suy luận LUÔN max (anh chốt 25/12/2026): nhà xịn DeepSeek V4/Astra 6.2+ khai thang
+     *  tới max để forcedMax ép mức cao nhất; nhà thường chưa kiểm chứng vẫn không khai. */
     @Test fun reasoningLevelsAreCuratedAndOfficialOnly() {
-        assertEquals(listOf("none", "low", "high", "max"), preset("DeepSeek").reasoningLevels)
-        assertEquals(listOf("none", "low", "high", "max"), preset("FlyRouter DeepSeek").reasoningLevels)
-        // 没核实的店家一律不预置,界面上照旧不出档位(见 ReasoningOptions)
-        ProviderPresets.all.filter { it.label != "DeepSeek" && it.label != "FlyRouter DeepSeek" }.forEach { p ->
+        val deep = listOf("none", "low", "high", "max")
+        val astra = listOf("low", "medium", "high", "xhigh", "max")
+        assertEquals(deep, preset("DeepSeek").reasoningLevels)
+        assertEquals(deep, preset("FlyRouter DeepSeek").reasoningLevels)
+        listOf("dl.new DeepSeek", "Token Harbor DeepSeek", "Vaaya DeepSeek", "Inferaft DeepSeek",
+            "OrcaRouter DeepSeek", "Zro DeepSeek", "APInex DeepSeek", "MegaSeek DeepSeek",
+            "Fortytwo DeepSeek", "OVH DeepSeek", "FreeInference DeepSeek", "Inferbase DeepSeek",
+            "BazaarLink DeepSeek", "ElectronHub DeepSeek", "Router9 DeepSeek").forEach {
+            assertEquals(it, deep, preset(it).reasoningLevels)
+        }
+        listOf("Faceb.ai Astra", "1min.AI Astra", "LLMTR Astra", "Aether Astra",
+            "Experiential Astra", "UnoRouter DeepSeek", "Pollinations Astra", "Puter Astra",
+            "Gizmo Astra", "SilvR DeepSeek", "APIKO Astra").forEach {
+            assertEquals(it, astra, preset(it).reasoningLevels)
+        }
+        val elite = setOf("DeepSeek", "FlyRouter DeepSeek", "dl.new DeepSeek", "Token Harbor DeepSeek",
+            "Vaaya DeepSeek", "Inferaft DeepSeek", "OrcaRouter DeepSeek", "Zro DeepSeek",
+            "APInex DeepSeek", "MegaSeek DeepSeek", "Fortytwo DeepSeek", "OVH DeepSeek",
+            "FreeInference DeepSeek", "Inferbase DeepSeek", "BazaarLink DeepSeek",
+            "ElectronHub DeepSeek", "Router9 DeepSeek", "Faceb.ai Astra", "1min.AI Astra",
+            "LLMTR Astra", "Aether Astra", "Experiential Astra", "UnoRouter DeepSeek",
+            "Pollinations Astra", "Puter Astra", "Gizmo Astra", "SilvR DeepSeek", "APIKO Astra")
+        ProviderPresets.all.filter { it.label !in elite }.forEach { p ->
             assertEquals(p.label, emptyList<String>(), p.reasoningLevels)
         }
     }
