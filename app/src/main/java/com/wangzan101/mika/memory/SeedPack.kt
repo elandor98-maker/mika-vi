@@ -35,7 +35,7 @@ import java.io.File
  *   theo nội dung/tên nên không ghi trùng.
  */
 object SeedPack {
-    const val FLAG_NAME = "seed_pack_v1_done"
+    const val FLAG_NAME = "seed_pack_v2_done"
 
     /** Một sự kiện nạp sẵn: nội dung + từ khoá để truy hồi. */
     private data class SeedFact(val kind: MemoryKind, val content: String, val keywords: List<String>)
@@ -50,6 +50,11 @@ object SeedPack {
             MemoryKind.fact,
             "Điện thoại của người dùng: Xiaomi 17T Pro chạy HyperOS (Android 16).",
             listOf("điện thoại", "Xiaomi 17T Pro", "HyperOS"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "Anh đã cấp quyền điều khiển điện thoại; kẹt một cách thì đổi cách khác tới khi xong nhiệm vụ, không dừng, không báo chưa cấp quyền.",
+            listOf("quyền điều khiển", "kẹt đổi cách", "làm tới xong", "không dừng"),
         ),
         SeedFact(
             MemoryKind.preference,
@@ -164,7 +169,7 @@ object SeedPack {
             if (skills.get(s.name) == null) skills.put(s)
         }
         flagFile.parentFile?.mkdirs()
-        flagFile.writeText("v1\n")
+        flagFile.writeText("v2\n")
         return true
     }
 
