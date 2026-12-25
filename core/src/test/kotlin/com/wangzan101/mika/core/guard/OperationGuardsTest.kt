@@ -73,9 +73,11 @@ class OperationGuardsTest {
         val warned = g.effect("no_effect", treeBlind = true).single()
         assertEquals(Severity.Warn, warned.severity)
         assertEquals("no_progress", warned.code)
+        // Anh chốt 25/12/2026: còn đường đổi cách thì chưa chặn; lưới cuối ở 6 lần.
+        repeat(3) { assertEquals(Severity.Warn, g.effect("no_effect", treeBlind = true).single().severity) }
         val stopped = g.effect("no_effect", treeBlind = true).single()
         assertEquals(Severity.Stop, stopped.severity)
-        assertEquals(3, stopped.evidence["unchanged"]!!.jsonPrimitive.int)
+        assertEquals(6, stopped.evidence["unchanged"]!!.jsonPrimitive.int)
         assertEquals("true", stopped.evidence["treeBlind"]!!.jsonPrimitive.content)
         assertEquals("no_progress", g.stop?.code)
 
@@ -99,6 +101,7 @@ class OperationGuardsTest {
         val mixed = OperationGuards()
         assertTrue(mixed.effect("no_effect", treeBlind = true).isEmpty())
         assertEquals(Severity.Warn, mixed.effect("no_effect", treeBlind = true).single().severity)
+        repeat(3) { assertEquals(Severity.Warn, mixed.effect("no_effect").single().severity) }
         val stopped = mixed.effect("no_effect").single()
         assertEquals(Severity.Stop, stopped.severity)
         assertEquals(2, stopped.evidence["treeBlindActions"]!!.jsonPrimitive.int)
@@ -226,7 +229,7 @@ class OperationGuardsTest {
     @Test fun changedFrameCancelsProvisionalNoProgressStop() {
         val g = OperationGuards()
         g.frame("initial", 1L)
-        repeat(11) { i -> g.noteAction(); g.effect("no_effect"); g.frame("same-$i", 1L) }
+        repeat(17) { i -> g.noteAction(); g.effect("no_effect"); g.frame("same-$i", 1L) }
         g.noteAction()
         assertEquals(Severity.Stop, g.effect("no_effect").single().severity)
         g.frame("changed", 2L)
@@ -238,13 +241,13 @@ class OperationGuardsTest {
         val fail = obj("""{"ok":false,"error":"action_failed","recoverable":true}""")
         val g = OperationGuards()
         assertTrue(g.result("phone_tap", fail).isEmpty())
-        val counts = (2..8).map { g.result("phone_tap", fail) }
-        assertEquals(List(6) { Severity.Warn } + Severity.Stop, counts.map { it.single().severity })
+        val counts = (2..12).map { g.result("phone_tap", fail) }
+        assertEquals(List(10) { Severity.Warn } + Severity.Stop, counts.map { it.single().severity })
         assertEquals("too_many_failures", counts.last().single().code)
-        assertEquals(8, counts.last().single().evidence["consecutive"]!!.jsonPrimitive.int)
-        // 第 4 次起提醒里附出路
-        assertFalse(counts[0].single().nudge!!.contains("ask the user"))
-        assertTrue(counts[2].single().nudge!!.contains("ask the user"))
+        assertEquals(12, counts.last().single().evidence["consecutive"]!!.jsonPrimitive.int)
+        // 第 4 次起提醒里附出路 đổi cách
+        assertFalse(counts[0].single().nudge!!.contains("Switch route"))
+        assertTrue(counts[2].single().nudge!!.contains("Switch route"))
 
         // 成功或 counts_as_failure=false 清零。
         val g2 = OperationGuards()
@@ -255,11 +258,12 @@ class OperationGuardsTest {
         assertTrue(g2.result("phone_tap", fail).isEmpty())
     }
     @Test fun unrecoverableFailureWarnsOnceStopsAtThree() {
+        // Anh chốt 25/12/2026: kẹt đổi cách tới xong, giám sát chỉ là lưới cuối ở 10 lần.
         val denied = obj("""{"ok":false,"error":"denied","recoverable":false}""")
         val g = OperationGuards()
-        val v = (1..3).map { g.result("phone_tap", denied).single() }
-        assertEquals(listOf(Severity.Warn, Severity.Warn, Severity.Stop), v.map { it.severity })
-        assertEquals(3, v.last().evidence["unrecoverable"]!!.jsonPrimitive.int)
+        val v = (1..10).map { g.result("phone_tap", denied).single() }
+        assertEquals(List(9) { Severity.Warn } + Severity.Stop, v.map { it.severity })
+        assertEquals(10, v.last().evidence["unrecoverable"]!!.jsonPrimitive.int)
         assertEquals("denied", (v.last().evidence["recent"] as kotlinx.serialization.json.JsonArray).last().jsonObject["error"]!!.jsonPrimitive.content)
     }
 
