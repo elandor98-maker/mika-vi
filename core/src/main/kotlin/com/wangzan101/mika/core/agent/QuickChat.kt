@@ -40,6 +40,11 @@ object TaskClassifier {
         "giúp a", "giúp anh", "giúp em", "giúp tôi", "hộ a", "hộ anh", "hộ em", "làm hộ", "do it for me",
         // Anh giục làm tiếp nhiệm vụ đang dở (25/12/2026): luôn là việc hành động, cấm rơi đường chat suông.
         "tiếp tục", "típ tục", "làm tiếp", "làm típ", "làm đi", "làm cho xong", "sao dừng", "đừng dừng", "chạy test",
+        // Anh giao việc thật (26/12/2026): học/lưu kỹ năng, tìm cách làm, nâng cấp, tạo/sửa/kiểm chứng
+        // đều là NHIỆM VỤ phải dùng công cụ làm tới xong, cấm rơi đường chat chỉ rep chữ.
+        "học skill", "học kỹ năng", "lưu skill", "lưu kỹ năng", "tìm skill", "tìm kỹ năng",
+        "tìm cách", "tìm mọi cách", "nâng cấp", "tự nâng cấp", "lắp não", "ghim não", "ghi nhớ",
+        "làm nhiệm vụ", "nhiệm vụ này", "kiểm chứng", "test thật", "sửa cho", "làm cho a", "làm cho anh",
     )
 
     /** Động từ hành động lên điện thoại/ứng dụng (viết thường, đã đệm khoảng trắng hai đầu khi so). */
@@ -48,6 +53,9 @@ object TaskClassifier {
         "đặt lịch", "đặt bàn", "đặt vé", "đặt hàng", "mua hộ", "thanh toán hộ",
         "cài đặt ứng dụng", "gỡ ứng dụng", "xoá ứng dụng", "xóa ứng dụng", "tải ứng dụng", "cài app", "mở app", "vào app",
         "vào chat", "kéo lên", "kéo xuống", "cuộn lên", "cuộn xuống", "đọc đi", "xem đi", "kiểm tra", "hoàn thiện", "tách ra",
+        "học skill", "học kỹ năng", "lưu skill", "lưu kỹ năng", "tìm skill", "tìm kỹ năng", "tìm cách",
+        "tìm mọi cách", "nâng cấp", "lắp não", "ghim não", "kiểm chứng", "test thật", "tạo file", "tạo tệp",
+        "viết file", "lưu vào", "ghi vào", "cài vào", "gắn vào", "thêm vào", "sửa lại", "làm luôn",
         "tiếp tục", "típ tục", "làm tiếp", "làm típ", "làm đi", "làm cho xong", "sao dừng", "đừng dừng", "chạy test",
         "tăng âm lượng", "giảm âm lượng", "báo thức", "hẹn giờ", "phát nhạc", "dừng nhạc",
         "chụp màn hình", "quay màn hình", "lưu số", "tìm đường", "chỉ đường", "dẫn đường",
