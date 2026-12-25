@@ -41,6 +41,12 @@ class QuickChatTest {
         assertEquals(TaskKind.PhoneAction, TaskClassifier.classify("hoàn thiện tách ra để a chạy test cái e"))
     }
 
+    @Test fun taskOrdersArePhoneAction() {
+        assertEquals(TaskKind.PhoneAction, TaskClassifier.classify("học skill tiết kiệm token trên github rồi lưu vào phòng ai"))
+        assertEquals(TaskKind.PhoneAction, TaskClassifier.classify("tìm mọi cách làm nhiệm vụ này cho xong"))
+        assertEquals(TaskKind.PhoneAction, TaskClassifier.classify("nâng cấp chính em rồi kiểm chứng test thật"))
+    }
+
     @Test fun needsPhoneActionDetectsEscalationPhrases() {
         assertTrue(TaskClassifier.needsPhoneAction("Em cần mở ứng dụng Cài đặt mới bật được đèn pin."))
         assertTrue(TaskClassifier.needsPhoneAction("Em không có dữ liệu thời gian thực để trả lời giá hôm nay."))
