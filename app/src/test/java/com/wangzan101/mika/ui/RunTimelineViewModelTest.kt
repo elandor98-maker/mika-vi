@@ -296,4 +296,15 @@ class RunTimelineViewModelTest {
         assertTrue(ui.header.goal.contains(Redactor.MASK))
         assertEquals("没有结束", ui.header.outcome)
     }
+
+    @Test fun runningRunShowsPreparingStepBeforeAnyTool() {
+        val h = store.open("viec cham")
+        store.append(h.runId, RunEvent.TaskStarted(clock, "viec cham", "m1"))
+        store.append(h.runId, RunEvent.SkillUsed(clock + 100, "Chuoi thao tac gon", "viewed"))
+        val ui = RunTimelineViewModel(store, h.runId, alive = { true }).load() as TimelineUi.Ready
+        assertEquals(1, ui.steps.size)
+        assertEquals(TimelineStepState.Current, ui.steps.single().state)
+        assertTrue(ui.steps.single().notes.isNotEmpty())
+        assertTrue(ui.steps.single().phase!!.isNotBlank())
+    }
 }
