@@ -994,7 +994,7 @@ class ProviderStore(
         val built = if (role == ModelRole.Main) {
             builtRaw.withIndex().sortedByDescending { (idx, t) ->
                 val st = _keyStatuses.value[t.second.providerId]?.getOrNull(t.second.keyIndex - 1)
-                keyScore(st, t.second.model) + if (t.third.providerId == primary.providerId) 12.0 else 0.0 - idx * 0.01
+                keyScore(st, t.second.model) + if (t.third.providerId == primary.providerId) 1000.0 else 0.0 - idx * 0.01
             }.map { it.value }
         } else builtRaw
         // Kể cả chuỗi chỉ có MỘT mắt xích cũng bọc FailoverChatModel (nó ủy thác thẳng cho mắt xích đó,
