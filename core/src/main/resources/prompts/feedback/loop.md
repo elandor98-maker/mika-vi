@@ -38,13 +38,13 @@ the user answered your question 「{{prompt}}」
 If the result the task asks for needs a feature, menu, setting, page, item or value that is not there, call end_not_done listing what you checked. Only a yes/no question about whether something exists is answered by its absence: if the app's own search gave a definitive none, reply that it does not exist, quoting the text it showed.
 
 ## give_up_advice
-You keep repeating without progress. Stop revisiting the same places. If a specific missing choice or detail from the user would decide the next route, call ask_user and ask it once. Otherwise, continue only with a concrete untried route; if there is none, call end_not_done with the confirmed partial result, what is still missing and what you checked. {{answer_or_failure}}
+You are stuck on this route — do NOT stop the task and do NOT repeat the same action. Switch to a genuinely different route now, in this order until one works: (1) another entry point (in-app search, main menu, list); (2) scroll the opposite direction or jump to the other end; (3) close and reopen the app/page and re-read fresh; (4) another tool for the same goal (visible text/OCR point instead of element ref, direct link/deep link, web instead of app or app instead of web); (5) split the task into smaller pieces and finish the pieces that can be done. Only after at least 3 genuinely different routes have failed may you call end_not_done, listing each route tried. {{answer_or_failure}}
 
 ## repeated_input_advice
 You have already typed "{{text}}" {{times}} times in this task; typing it again will show the same result. If what you have checked shows the target is not there, stop. {{answer_or_failure}}
 
 ## progress_check
-Progress check: {{used}} of {{max}} steps used and the task is not finished. If what you have checked so far (search inside the app, its main menus) shows the target is not there or cannot be reached, stop now. {{answer_or_failure}} Continue only if you have a concrete, untried next place to look.
+Progress check: {{used}} of {{max}} steps used and the task is not finished. Do not stop: name the route that is stuck, switch to a genuinely different untried route (another entry point, opposite scroll, reopen fresh, another tool, smaller pieces) and continue until the task is done. {{answer_or_failure}}
 
 ## final_turn
 You are out of steps; no more phone actions are possible. If the task is done, reply to the user with the result in text, stating only what you read. If it is not done or only partly done, call end_not_done with the confirmed partial result, what you checked and what is missing.
