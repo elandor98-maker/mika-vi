@@ -809,7 +809,7 @@ private fun LazyListScope.exchange(
     if (active) {
         if (!answering) item("s$index") { WorkBlock(ex, reduceMotion, backgroundNote, openRun) }
     } else if (ex.steps.isNotEmpty() || ex.runId != null) {
-        item("s$index") { DoneLine(ex, reduceMotion, openRun, tokens, modelLine) }
+        item("s$index") { DoneLine(ex, reduceMotion, openRun, tokens) }
     }
     // 任务进行中插的话:用户的原话,下面一行小字说它的去向。
     // 插话之前已经说完的回复照常显示;插话打断的那段留在原处(淡色、标「被你的新消息打断」);接着才是插话。
@@ -823,7 +823,7 @@ private fun LazyListScope.exchange(
     joined.forEach(::steer)
     ex.draft?.takeIf(String::isNotBlank)?.let { draft -> item("d$index") { DraftText(draft, ex.waitingForModel) } }
     waiting.forEach(::steer)
-    item("r$index") { StatusCard(ex.status, stage, vm, ex.runId, loadSource, openSource, "r$index", recover) }
+    item("r$index") { StatusCard(ex.status, stage, vm, ex.runId, loadSource, openSource, "r$index", recover, modelLine) }
     // 这一轮结束后留在后台运行的那一页:还开着是绿色一行(能关),关了是一句原因
     keptPageRow(index, ex, kept, vm::closeKeptPage)
     if (ex.files.isNotEmpty()) item("f$index") { FileCards(ex.files) }
@@ -1158,7 +1158,7 @@ internal fun Spinner(modifier: Modifier, spinning: Boolean, track: Color, head: 
  * 没做步骤的(只聊了几句)只写 token;[tokens] 为 null(还没读到小结、服务商没报用量)时不写。
  */
 @Composable
-private fun DoneLine(ex: Exchange, reduceMotion: Boolean, openRun: (String) -> Unit, tokens: Long? = null, modelLine: String? = null) {
+private fun DoneLine(ex: Exchange, reduceMotion: Boolean, openRun: (String) -> Unit, tokens: Long? = null) {
     val tokenText = tokens?.let(ChatTokensCopy::amount)
     val c = MikaTheme.colors
     var open by rememberSaveable { mutableStateOf(false) }
@@ -1186,7 +1186,6 @@ private fun DoneLine(ex: Exchange, reduceMotion: Boolean, openRun: (String) -> U
             }
         }
         Reveal(open && ex.steps.isNotEmpty(), reduceMotion) { StepLine(ex.steps, ex.stepActions, live = false, paused = false) }
-        modelLine?.let { Text(it, Modifier.padding(top = 2.dp), style = DoneText, color = c.ink3) }
     }
 }
 
@@ -1220,6 +1219,8 @@ private fun StatusCard(
     /** 回答的长按菜单认这一条用的(见 [MessageArea])。 */
     key: String,
     recover: (Boolean) -> Unit = {},
+    /** Model gánh việc này, hiện dưới Nguồn không cần mở rộng (anh chốt 26/12/2026). */
+    modelLine: String? = null,
 ) {
     when (status) {
         ExchangeStatus.Working -> Unit
@@ -1281,6 +1282,8 @@ private fun StatusCard(
                     MarkdownText(OneTapSuggestions.clean(status.answer), AnswerText.copy(color = MikaTheme.colors.ink))
                     // 来源:旧记录里模型写的依据文字,或运行记录里代码记下的来源;都没有就不显示
                     if (status.evidence != null || runId != null) SourceChip(status.evidence, runId, loadSource, openSource)
+                    // Model ở cuối dưới Nguồn: không bấm mở rộng vẫn biết key nào gánh việc này.
+                    modelLine?.let { Text(it, Modifier.padding(top = 8.dp), style = DoneText, color = MikaTheme.colors.ink3) }
                 }
             }
         }
