@@ -218,6 +218,10 @@ class BankMode(
         // Một Chạm, CoTuongBot và mọi dịch vụ khác — vào ngân hàng khỏi tìm gạt từng cái.
         // Chụp danh sách đang bật TRƯỚC khi tắt để bật lại khôi phục đúng các dịch vụ đã tắt;
         // tắt tiếp lần hai khi danh sách đã rỗng thì giữ nguyên ảnh chụp cũ, không ghi đè mất.
+        // Chặn tự bật lại gỡ lỗi không dây (WirelessDebuggingAutoOn) + AccessibilityRepair
+        // NGAY từ đầu: đang đi ngân hàng thì không ai được tự bật lại quyền, kể cả khi
+        // danh sách Trợ năng đã rỗng sẵn. Chỉ restore() mới xoá cờ này.
+        setPending(true)
         val current = enabledAccessibilityServices()
         val ownWas = current.any {
             AccessibilityList.contains(it, PermissionCommands.accessibilityService(app.packageName))
