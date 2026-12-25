@@ -233,6 +233,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         monitor.refresh()
+        // Anh chốt 25/12/2026: vào app Phòng AI là tự bật lại FULL quyền điều khiển
+        // (Trợ năng Phòng AI + Một Chạm + dịch vụ đã tắt lúc đi ngân hàng + Tùy chọn
+        // nhà phát triển + gỡ lỗi không dây), không bắt anh vào Cài đặt bật tay từng cái.
+        // Đi ngân hàng thì bấm khiên tắt hết rồi đừng mở Phòng AI trước khi vào bank.
+        lifecycleScope.launch { runCatching { phone.bankMode.restoreOnLaunch() } }
     }
 
     override fun onStop() {
