@@ -317,6 +317,7 @@ class RunTimelineViewModel(
             "text" to "Nội dung chữ", "package" to "Ứng dụng", "direction" to "Hướng",
             "answer" to "Câu trả lời", "path" to "Đường dẫn", "url" to "Địa chỉ web",
             "changed" to "Màn hình có thay đổi không", "recoverable" to "Có tự sửa tiếp được không",
+            "guard" to "Cảnh báo an toàn", "severity" to "Mức cảnh báo", "code" to "Loại cảnh báo", "evidence" to "Bằng chứng",
         )
 
         /** JSON thô -> dòng tiếng Việt dễ đọc; giữ đủ nội dung, chỉ đổi nhãn/giá trị kỹ thuật. */
@@ -337,6 +338,10 @@ class RunTimelineViewModel(
                             key == "moreTools" -> "Đã mở thêm công cụ hộp cát phụ cho các bước sau"
                             key == "name" -> skillLabel(raw)
                             key == "kind" && raw == "skill" -> "Kỹ năng"
+                            key == "error" -> ERROR_LABELS[raw] ?: "lỗi chưa rõ, đang tự đổi cách làm tiếp"
+                            key == "code" -> GUARD_LABELS[raw] ?: "cảnh báo khác"
+                            key == "severity" && raw == "warn" -> "Nhắc nhở"
+                            key == "severity" && raw == "stop" -> "Dừng thao tác này"
                             raw == "true" -> "Có"; raw == "false" -> "Không"
                             else -> raw
                         }
