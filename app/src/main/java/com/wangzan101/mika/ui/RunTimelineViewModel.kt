@@ -60,6 +60,8 @@ data class TimelineStep(
     val notes: List<String> = emptyList(),
     val state: TimelineStepState = TimelineStepState.Done,
     val phase: String? = null,
+    /** Model that carried this step. */
+    val model: String? = null,
 )
 
 data class TimelineHeader(
@@ -82,6 +84,8 @@ data class TimelineHeader(
     val usedMemory: List<String> = emptyList(),
     /** 这次运行的小结;记录里没有开始事件时为 null(只显示用时)。 */
     val metrics: RunMetrics? = null,
+    /** Plain line at the end of the job: which model(s) carried it. */
+    val modelLine: String = "",
 )
 
 sealed interface TimelineUi {
@@ -134,6 +138,7 @@ class RunTimelineViewModel(
             } ?: 0,
             usedMemory = resolveMemory(events.filterIsInstance<RunEvent.MemoryUsed>().lastOrNull()?.ids.orEmpty()),
             metrics = metrics,
+            modelLine = modelLineOf(events, summary?.model ?: started?.model),
         )
         return TimelineUi.Ready(header, steps(events, toolLabels::label, header.running))
     }
@@ -144,8 +149,17 @@ class RunTimelineViewModel(
 
     companion object {
         const val SAID_MAX = 80
+        private val MEANINGFUL_STATES = setOf("tools_escalated", "foreground_unknown_recovery", "network_recovery", "tool_call_as_text")
 
         /** 按步号归组;没有步号的事件(核查、确认、接管、障碍)挂在它之前最近的一步上。 */
+        /** "Model gánh việc này: A" or "A → B" when the chain rotated mid-job. */
+        internal fun modelLineOf(events: List<RunEvent>, startedModel: String?): String {
+            val models = events.filterIsInstance<RunEvent.ModelReply>()
+                .filter { it.acted }.mapNotNull { it.model?.trim()?.takeIf(String::isNotEmpty) }.distinct()
+                .ifEmpty { listOfNotNull(startedModel?.trim()?.takeIf(String::isNotEmpty)) }
+            return if (models.isEmpty()) "" else "Model gánh việc này: " + models.joinToString(" → ")
+        }
+
         internal fun steps(events: List<RunEvent>, toolLabel: (String) -> String = { it }, running: Boolean = false): List<TimelineStep> {
             val rows = LinkedHashMap<Int, TimelineStep>()
             val modelTimes = mutableMapOf<Int, Long>()
@@ -174,6 +188,7 @@ class RunTimelineViewModel(
                             detail = e.argsJson?.let(::detailOf) ?: row.detail,
                             detailFull = e.argsJson?.let(::humanDetail) ?: row.detailFull,
                             phase = e.tool?.let { tr(R.string.timeline_phase_tool, toolLabel(it)) } ?: row.phase,
+                            model = e.model?.trim()?.takeIf(String::isNotEmpty) ?: row.model,
                         )
                     }
                 }
@@ -207,14 +222,14 @@ class RunTimelineViewModel(
                 ) }
                 is RunEvent.Takeover -> { tag(Tag(tr(R.string.tag_takeover), TagTone.Warn)); note(tr(R.string.timeline_note_takeover, e.reason), tr(R.string.timeline_phase_paused), paused = true) }
                 is RunEvent.Barrier -> { tag(Tag(tr(R.string.tag_barrier), TagTone.Warn)); note(tr(R.string.timeline_note_barrier, e.kind), tr(R.string.timeline_phase_paused), paused = true) }
-                is RunEvent.TaskStarted -> note(tr(R.string.timeline_note_started, e.model), tr(R.string.timeline_phase_waiting_model))
-                is RunEvent.Criteria -> note(tr(R.string.timeline_note_criteria, e.criteria.size), tr(R.string.timeline_phase_preparing))
-                is RunEvent.MemoryUsed -> note(tr(R.string.timeline_note_memory, e.ids.size), tr(R.string.timeline_phase_preparing))
+                is RunEvent.TaskStarted -> note("Bắt đầu việc", tr(R.string.timeline_phase_waiting_model))
+                is RunEvent.Criteria -> Unit // điều kiện xong việc đã hiện ở đầu trang, không lặp trong bước
+                is RunEvent.MemoryUsed -> Unit // ký ức đã dùng nằm ở Thêm chi tiết, không làm rác bước
                 is RunEvent.SkillUsed -> note(tr(R.string.timeline_note_skill, skillLabel(e.name)), tr(R.string.timeline_phase_preparing))
                 is RunEvent.MemorySaved -> note(tr(R.string.timeline_note_memory_saved, memoryKindLabel(e.kind), memoryStatusLabel(e.status)))
-                is RunEvent.State -> note(stateNote(e.name, e.detail), statePhase(e.name, e.detail))
-                is RunEvent.Compressed -> note(tr(R.string.timeline_note_compressed, e.foldedSteps))
-                is RunEvent.TaskEnded -> note(tr(R.string.timeline_note_ended, e.answerOrReason.take(500)))
+                is RunEvent.State -> if (e.name in MEANINGFUL_STATES) note(stateNote(e.name, e.detail), statePhase(e.name, e.detail)) else Unit
+                is RunEvent.Compressed -> Unit
+                is RunEvent.TaskEnded -> Unit // câu trả lời đã ở trong chat
                 else -> Unit
             }
             if (running && rows.isEmpty()) at(1).let { rows[1] = it.copy(phase = tr(R.string.timeline_phase_waiting_model), notes = listOf(tr(R.string.timeline_note_waiting_model))) }
@@ -241,13 +256,9 @@ class RunTimelineViewModel(
         }
 
         internal fun timingLabel(t: StepTiming): String {
-            if (t.modelMs == null && t.toolMs == null) return tr(R.string.timing_unrecorded)
-            return buildList {
-                t.totalMs?.let { add(tr(R.string.timing_total, shortDuration(it))) }
-                t.modelMs?.let { add(tr(R.string.timing_model, shortDuration(it))) }
-                t.toolMs?.let { add(tr(R.string.timing_tool, shortDuration(it))) }
-                if (t.retryMs > 0) add(tr(R.string.timing_retry, shortDuration(t.retryMs)))
-            }.joinToString(" · ")
+            val total = t.totalMs ?: t.modelMs ?: t.toolMs ?: return tr(R.string.timing_unrecorded)
+            val base = "Mất khoảng " + shortDuration(total)
+            return if (t.retryMs > 0) base + " (gồm thử lại " + shortDuration(t.retryMs) + ")" else base
         }
 
 
@@ -315,7 +326,7 @@ class RunTimelineViewModel(
             "content" to "Nội dung", "command" to "Lệnh đã chạy trong hộp cát phụ",
             "reason" to "Lý do", "exitCode" to "Mã kết thúc", "timedOut" to "Quá thời gian chờ",
             "killedBySystem" to "Bị hệ thống dừng", "durationMs" to "Thời gian chạy (mili giây)",
-            "output" to "Kết quả in ra", "outputTruncated" to "Kết quả có bị cắt ngắn không",
+            "output" to "Kết quả thấy được", "outputTruncated" to "Kết quả có bị cắt ngắn không",
             "network" to "Mạng của hộp cát phụ", "moreTools" to "Công cụ được mở thêm",
             "error" to "Lỗi", "message" to "Thông báo", "query" to "Câu tra cứu",
             "text" to "Nội dung chữ", "package" to "Ứng dụng", "direction" to "Hướng",
@@ -324,7 +335,19 @@ class RunTimelineViewModel(
             "guard" to "Cảnh báo an toàn", "severity" to "Mức cảnh báo", "code" to "Loại cảnh báo", "evidence" to "Bằng chứng",
         )
 
-        /** JSON thô -> dòng tiếng Việt dễ đọc; giữ đủ nội dung, chỉ đổi nhãn/giá trị kỹ thuật. */
+        /** Dòng kỹ thuật không giúp anh hiểu việc: bỏ hẳn khỏi phần mở rộng. */
+        private fun isNoise(key: String, el: kotlinx.serialization.json.JsonElement): Boolean {
+            val raw = (el as? JsonPrimitive)?.contentOrNull
+            return when (key) {
+                "exitCode" -> raw == "0"
+                "timedOut", "killedBySystem", "outputTruncated" -> raw == "false"
+                "durationMs", "moreTools", "kind", "file", "guard" -> true
+                "network" -> raw == "on"
+                else -> false
+            }
+        }
+
+        /** JSON thô -> dòng tiếng Việt ngắn, dễ đọc; bỏ phần thừa, không đổ nội dung dài. */
         internal fun humanDetail(json: String): String {
             val obj = parse(json) ?: return json.replace("\\n", "\n").take(8000)
             val lines = mutableListOf<String>()
@@ -335,8 +358,13 @@ class RunTimelineViewModel(
                     is JsonArray -> { lines += "$indent$label:"; el.forEach { value("mục", it, "$indent  ") } }
                     is JsonPrimitive -> {
                         val raw = el.contentOrNull ?: el.toString()
+                        when (key) {
+                            "content" -> { lines += "$indentĐã đọc nội dung (${raw.length} ký tự, không đổ ra đây cho đỡ rác)"; return }
+                            "command" -> { lines += "$indentViệc đã làm trong hộp cát phụ: " + raw.replace(Regex("\\s+"), " ").take(140) + if (raw.length > 140) "…" else ""; return }
+                            "output" -> { lines += "$indentKết quả thấy được:\n" + raw.take(800) + if (raw.length > 800) "\n…(đã rút gọn)" else ""; return }
+                        }
                         val shown = when {
-                            key == "ok" -> if (raw == "true") "Đạt" else "Chưa đạt"
+                            key == "ok" -> if (raw == "true") "Xong" else "Chưa xong"
                             key == "network" && raw == "off" -> "Chưa cấp mạng cho hộp cát phụ (không phải điện thoại mất mạng)"
                             key == "network" && raw == "on" -> "Có mạng"
                             key == "moreTools" -> "Đã mở thêm công cụ hộp cát phụ cho các bước sau"
@@ -354,8 +382,8 @@ class RunTimelineViewModel(
                     else -> lines += "$indent$label: $el"
                 }
             }
-            obj.forEach { (k, v) -> value(k, v, "") }
-            return lines.joinToString("\n").take(8000)
+            obj.forEach { (k, v) -> if (!isNoise(k, v)) value(k, v, "") }
+            return lines.joinToString("\n").take(4000)
         }
 
         private fun shortDuration(ms: Long): String = when {
