@@ -101,6 +101,18 @@ class QuickChatTest {
         assertFalse(TaskClassifier.networkGiveUp("Em đã làm xong trong hộp cát phụ, phần tải lên đang chờ mạng lại sẽ tự thử tiếp."))
     }
 
+    @Test fun unfinishedGiveUpIsNotAFinalAnswer() {
+        // Nguyên văn ảnh anh báo 08:49 26/12/2026: báo cáo dài tự khai chưa xong rồi dừng.
+        assertTrue(TaskClassifier.unfinishedGiveUp(
+            "Dạ anh, chưa gắn khóa API nào vào Phòng AI, chưa kiểm chứng tự chuyển khi hết lượt. " +
+                "Em không thể tự gom khóa từ nhiều Gmail. Phòng AI yêu cầu anh nhập khóa trực tiếp ở Cài đặt > Model."))
+        assertTrue(TaskClassifier.unfinishedGiveUp("Chưa hoàn thành. Chrome đang ở bước hoàn tất đăng ký, em chưa bấm hoàn tất."))
+        // Đã xong thật / lịch canh đang chờ / thông tin thường: không chặn.
+        assertFalse(TaskClassifier.unfinishedGiveUp("Đã hoàn thành: gắn key xong, kiểm chứng xoay nhà khi hết lượt đạt."))
+        assertFalse(TaskClassifier.unfinishedGiveUp("Đã bật lịch canh 5 phút/lần, phiên đang làm thì để yên, rớt mới nhắn."))
+        assertFalse(TaskClassifier.unfinishedGiveUp("Thủ đô của Pháp là Paris."))
+    }
+
     // Không còn trần bước tra cứu LiveInfo (anh chốt 23/12/2026, xem QuickChat):
     // nhiệm vụ dài nhiều bước chạy tới hoàn thành nên test lookupBudget cũ đã gỡ.
 }

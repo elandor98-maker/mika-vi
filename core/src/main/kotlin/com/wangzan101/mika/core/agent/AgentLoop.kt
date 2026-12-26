@@ -40,6 +40,7 @@ import com.wangzan101.mika.core.model.ModelError
 import com.wangzan101.mika.core.model.ModelReply
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.Role
+import com.wangzan101.mika.core.model.RotatableChatModel
 import com.wangzan101.mika.core.model.StopReason
 import com.wangzan101.mika.core.model.StreamingChatModel
 import com.wangzan101.mika.core.model.ToolSpec
@@ -525,6 +526,17 @@ class AgentLoop(
         // Câu cuối chỉ có khối đề xuất / điều kiện xong chưa đạt mà nội dung trống:
         // chặn kết thúc, bắt làm tiếp (anh bắt lỗi 26/12/2026 việc canh Codex dừng giữa chừng).
         var unfinishedNudges = 0
+        // CƠ CHẾ TỰ LÀM TỚI XONG trong app (anh chốt 08:49 26/12/2026, không chỉ ghim bộ nhớ):
+        // mô hình tự khai «chưa hoàn thành / không thể / anh nhập khóa» bằng chữ, hoặc gọi
+        // end_not_done, đều bị chặn kết thúc: xoay nhà/key kế tiếp trong chuỗi rồi làm tiếp
+        // cùng nhiệm vụ bằng công cụ. Đếm tổng cả nhiệm vụ, KHÔNG reset khi gọi công cụ
+        // (end_not_done cũng là một lần gọi công cụ) để vòng bỏ cuộc không tự xóa bộ đếm.
+        // Trần 8 lần cho lỗi đường đi thường, 2 lần cho chờ người thật (đăng nhập/captcha/
+        // thiết bị) — hết trần mới chấp nhận báo cáo chưa xong như cũ, tránh vòng vô hạn đốt token.
+        var giveUpRecoveries = 0
+        fun rotateProviderAfterGiveUp() {
+            runCatching { (model as? RotatableChatModel)?.rotateAfterGiveUp() }
+        }
         fun facts() = ReviewFacts(acted, paymentHandedOver || recorder.outwardActs > 0, recorder.lastChangeMark?.let { !tools.readSince(it) } == true)
         media.clear()
         gapsNudged = false
@@ -745,18 +757,31 @@ class AgentLoop(
                     .trim()
                 val onlySuggestions = strippedSuggestions.isEmpty() && text.contains("[[DE_XUAT]]")
                 val criteriaUnmet = completion.criteria.isNotEmpty() && !completion.complete
-                if (unfinishedNudges < 3 &&
-                    (onlySuggestions || (acted && criteriaUnmet && strippedSuggestions.length < 40))) {
+                // Nhiệm vụ hành động mà câu cuối tự khai chưa xong/không thể/đẩy việc cho anh
+                // (08:49 26/12/2026) cũng bị chặn như câu trống — báo cáo dài không cứu được
+                // việc chưa làm. Câu hỏi thường/trò chuyện thuần không bị ép làm tiếp.
+                val actionTask = acted || criteriaUnmet ||
+                    TaskClassifier.classify(task) == TaskKind.PhoneAction
+                val textualGiveUp = actionTask && !completion.complete &&
+                    TaskClassifier.unfinishedGiveUp(strippedSuggestions)
+                if ((unfinishedNudges < 3 && (onlySuggestions ||
+                        (acted && criteriaUnmet && strippedSuggestions.length < 40))) ||
+                    (textualGiveUp && giveUpRecoveries < 8)) {
                     unfinishedNudges++
+                    if (textualGiveUp) giveUpRecoveries++
                     reducedTools = false
                     toolsEscalated = true
+                    // Nhà vừa bỏ cuộc bị bỏ qua một nhịp, nhà/key kế tiếp gánh tiếp ngay
+                    // trong cùng nhiệm vụ; hết lượt HTTP đã có chuỗi dự phòng tự xoay.
+                    rotateProviderAfterGiveUp()
                     emit(RunEvent.State(now(), "unfinished_recovery", ""))
                     val missing = completion.criteria.joinToString("; ")
                     history += ctx.notice("unfinished_recovery",
-                        "Do not end the task here. Your last reply had no real content or result" +
+                        "Do not end the task here. The app rejected that reply as unfinished: it had no verified result" +
                             (if (missing.isNotEmpty()) " and the completion criteria are not yet met: $missing." else ".") +
-                            " Continue the same task now with your tools until the criteria are met and verified; " +
-                            "if a route is blocked, take another route or learn the needed skill and apply it. " +
+                            " Continue the same task now with your tools until the goal is done and verified. " +
+                            "The provider chain has been rotated to the next connected provider/key; if a provider is out of quota, the chain keeps rotating by itself — never stop for quota and never ask the user to enter a key or do the step for you. " +
+                            "If one route is blocked, take a genuinely different route, use an already-connected provider, or learn the needed skill and apply it immediately. " +
                             "Suggestions alone ([[DE_XUAT]]) are never a final answer. Do not repeat the previous message.")
                     refreshOffer()
                     continue
@@ -919,6 +944,32 @@ class AgentLoop(
             }
 
             val stopNow = guards.stop ?: executor.offScreenStop
+            // CƠ CHẾ TỰ LÀM TỚI XONG: end_not_done không tự kết thúc nhiệm vụ nữa
+            // (anh chốt 08:49 26/12/2026). App từ chối lần bỏ cuộc này, xoay nhà/key
+            // kế tiếp và bắt làm tiếp bằng đường khác; chỉ hết trần phục hồi (8 lần,
+            // riêng chờ đăng nhập/captcha/thiết bị 2 lần) hoặc guard an toàn dừng
+            // mới chấp nhận trạng thái Chưa hoàn thành như cũ.
+            val failure = exec.outcome as? Outcome.Failure
+            val actionFailure = failure != null && (failure.recoverable ||
+                TaskClassifier.classify(task) == TaskKind.PhoneAction ||
+                TaskClassifier.unfinishedGiveUp(failure.message))
+            if (stopNow == null && failure != null && actionFailure && !completion.complete) {
+                val cap = if (failure.subtype in setOf("login_incomplete", "captcha_incomplete", "device_unavailable")) 2 else 8
+                if (giveUpRecoveries < cap) {
+                    giveUpRecoveries++
+                    reducedTools = false
+                    toolsEscalated = true
+                    rotateProviderAfterGiveUp()
+                    emit(RunEvent.State(now(), "unfinished_recovery", failure.subtype))
+                    history += ctx.notice("unfinished_recovery",
+                        "The app rejected end_not_done (${failure.subtype}) and rotated to the next connected provider/key. " +
+                            "The task is not finished, so do not end it and do not ask the user to do the step or enter a key. " +
+                            "Continue the same task now with your tools by a genuinely different route: use an already-connected provider/key (quota exhaustion rotates by itself), " +
+                            "another app/web route, or learn the needed skill and apply it immediately. Verify the real result before any final report.")
+                    refreshOffer()
+                    continue
+                }
+            }
             val end = StopRules.afterAction(exec.outcome, stopNow)
             if (end != null) {
                 // 模型自己说做不成(end_not_done)时用户刚补了话:不收尾,带着这句话接着做;守卫叫停照样结束

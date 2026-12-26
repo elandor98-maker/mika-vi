@@ -122,6 +122,42 @@ object TaskClassifier {
         return claim && stop
     }
 
+    /**
+     * Câu trả lời tự khai chưa xong / không làm được rồi định dừng giữa nhiệm vụ
+     * (anh báo 08:49 26/12/2026: «Chưa hoàn thành… chưa gắn khóa API nào… Em không thể
+     * tự gom khóa… Phòng AI yêu cầu anh nhập khóa trực tiếp»). Đây KHÔNG phải câu trả
+     * lời cuối của một nhiệm vụ hành động: AgentLoop chặn lại, xoay nhà/key kế tiếp
+     * trong chuỗi và bắt làm tiếp bằng công cụ tới khi đạt điều kiện xong — cơ chế
+     * trong app, không chỉ ghim bộ nhớ/prompt (mô hình có lúc quên).
+     * Chỉ nhận diện cụm tự khai rõ ràng; báo cáo đã xong, lịch canh đang chờ,
+     * hay trả lời thông tin thường không khớp các cụm này.
+     */
+    fun unfinishedGiveUp(replyText: String): Boolean {
+        val t = replyText.lowercase()
+        // Báo cáo đã xong thật (không tự khai chưa xong ở đầu) thì không chặn.
+        val head = t.take(120)
+        if (("đã hoàn thành" in t || "đã làm xong" in t || "đã xong" in head) &&
+            UNFINISHED_HEAD_PHRASES.none { it in head }) return false
+        return UNFINISHED_GIVE_UP_PHRASES.any { it in t }
+    }
+
+    private val UNFINISHED_HEAD_PHRASES = listOf(
+        "chưa hoàn thành", "chưa hoàn tất", "chưa xong", "not completed", "not complete",
+    )
+
+    private val UNFINISHED_GIVE_UP_PHRASES = listOf(
+        "chưa hoàn thành", "chưa hoàn tất", "vẫn chưa xong", "chưa làm xong",
+        "chưa gắn được", "chưa gắn khóa", "chưa gắn key", "chưa gắn api",
+        "chưa kiểm chứng được", "chưa kiểm chứng tự", "em chưa bấm", "chưa bấm hoàn tất",
+        "không thể tự gom", "không thể tự gắn", "không thể tự làm", "em không thể",
+        "tôi không thể làm", "không làm được việc này", "không gắn được",
+        "cần anh nhập", "anh nhập khóa", "hãy nhập khóa", "anh tự nhập", "anh tự gắn",
+        "yêu cầu anh nhập", "anh nhập trực tiếp", "nhập khóa trực tiếp",
+        "task is not complete", "not completed yet", "i cannot complete",
+        "i can't complete", "unable to complete", "please enter the key",
+        "you need to enter the key", "enter the key yourself",
+    )
+
     private val NETWORK_CLAIM_PHRASES = listOf(
         "không có mạng", "mất mạng", "không có internet", "mất internet", "không truy cập được internet",
         "không gọi được dịch vụ", "không gọi dịch vụ", "máy cũng không có mạng", "điện thoại không có mạng",

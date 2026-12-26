@@ -1243,6 +1243,28 @@ class ProviderStoreTest {
         assertEquals(listOf(1 to 2), switches)
     }
 
+    @Test fun rotateAfterGiveUpSkipsProviderThatGaveUp() = runTest {
+        // Anh chốt 26/12/2026: mô hình bỏ cuộc bằng chữ/chưa hoàn thành thì xoay nhà kế
+        // tiếp trong cùng nhiệm vụ, không dừng chờ anh.
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
+        val calls = mutableListOf<String>()
+        fun named(name: String) = object : ChatModel {
+            override val capabilities: Capabilities = caps
+            override val name: String = name
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+                calls += name
+                return ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
+            }
+        }
+        val model = FailoverChatModel(
+            listOf(named("nha-a"), named("nha-b")), nowMs = { 5_000L }, neverStop = true,
+        )
+        model.complete("s", emptyList(), emptyList())
+        model.rotateAfterGiveUp()
+        model.complete("s", emptyList(), emptyList())
+        assertEquals(listOf("nha-a", "nha-b"), calls)
+    }
+
     @Test fun failoverModelStaysSilentForFirstSelectionAndSelfRecovery() = runTest {
         val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
         var calls = 0

@@ -550,6 +550,27 @@ class AgentLoopTest {
         assertEquals(TaskState.Failed("没有库存", FailKind.GaveUp), r)
     }
 
+    @Test fun endNotDoneOnActionTaskIsRejectedAndTaskContinues() = runTest {
+        // Anh chốt 08:49 26/12/2026: cơ chế trong app chặn bỏ cuộc, làm tiếp tới xong.
+        val m = FakeModel(
+            tools(call("end_not_done", """{"message":"Chưa hoàn thành, chưa gắn được khóa"}""")),
+            finish("Đã gắn xong và kiểm chứng đạt."),
+        )
+        val r = loop(m).run("tìm cách gắn key vào app rồi kiểm chứng")
+        assertTrue(r is TaskState.Succeeded)
+        assertEquals(2, m.requests.size)
+    }
+
+    @Test fun textualUnfinishedOnActionTaskIsRejectedAndTaskContinues() = runTest {
+        val m = FakeModel(
+            finish("Chưa hoàn thành, em không thể tự gắn, anh nhập khóa trực tiếp giúp em."),
+            finish("Đã gắn xong và kiểm chứng đạt."),
+        )
+        val r = loop(m).run("tìm cách gắn key vào app rồi kiểm chứng")
+        assertTrue(r is TaskState.Succeeded)
+        assertEquals(2, m.requests.size)
+    }
+
     @Test fun cancelEndsWithCancelled() = runTest {
         val l = loop(FakeModel(tools(call("hand_to_user", """{"reason":"other","message":"m"}"""))))
         val run = async { l.run("t") }

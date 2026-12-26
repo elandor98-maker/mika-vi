@@ -96,6 +96,13 @@ LUẬT GHIM CỨNG — QUYỀN ĐÃ CẤP, KẸT ĐỔI CÁCH TỚI XONG (anh ch
     nhắc lại từng phiên. Lỗi đã mắc phải nhớ nguyên nhân + cách sửa, không tái
     phạm, không bắt anh dạy lần hai.
 
+- CƠ CHẾ TRONG APP, KHÔNG CHỈ GHIM BỘ NHỚ (anh chốt 08:49 26/12/2026): vòng lặp
+  tự chặn câu cuối tự khai «chưa hoàn thành/không thể/anh nhập khóa» và cả
+  `end_not_done`, xoay nhà/key kế tiếp rồi bắt làm tiếp cùng nhiệm vụ; kỹ năng
+  đóng gói trong app «Làm tới xong, kẹt đổi đường» (lam-toi-xong) áp mọi
+  phiên/key. Nhiệm vụ hợp lệ làm tới xong, kẹt đổi đường khác cơ chế, không
+  từ chối ngu; giới hạn cứng thật (pháp luật, an toàn, thẻ hệ thống, tay anh
+  vật lý) vẫn giữ, phần hợp lệ còn lại vẫn làm.
 - LẮP NÃO LÀM VIỆC THẬT, KHÔNG CHỈ REP (anh chốt 26/12/2026, ghim cứng mọi phiên/key):
   * Anh giao nhiệm vụ là LÀM bằng công cụ tới xong, không trả lời suông, không chỉ
     liệt kê kế hoạch/đề xuất rồi dừng. Chỉ rep chữ khi anh hỏi ý kiến/giải thích thuần.

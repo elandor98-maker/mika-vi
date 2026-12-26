@@ -6,6 +6,7 @@ import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.ModelError
 import com.wangzan101.mika.core.model.ModelReply
 import com.wangzan101.mika.core.model.Part
+import com.wangzan101.mika.core.model.RotatableChatModel
 import com.wangzan101.mika.core.model.StreamingChatModel
 import com.wangzan101.mika.core.model.ToolSpec
 import kotlinx.coroutines.CancellationException
@@ -76,7 +77,7 @@ class FailoverChatModel(
     private val streamIdleTimeoutMs: Long = DEFAULT_STREAM_IDLE_TIMEOUT_MS,
     /** Chỗ chờ cooldown khi vòng lại (v3.5); tách ra để test đi theo đồng hồ giả. */
     private val delayer: suspend (Long) -> Unit = { delay(it) },
-) : StreamingChatModel {
+) : StreamingChatModel, RotatableChatModel {
     init {
         require(links.isNotEmpty()) { "Chuỗi dự phòng cần ít nhất một mô hình" }
     }
@@ -89,6 +90,21 @@ class FailoverChatModel(
     private val deadUntilMs = LongArray(links.size) { i ->
         val until = linkCooldownUntilMs.getOrElse(i) { 0L }
         if (until <= 0L) 0L else minOf(until, nowMs() + MAX_KEY_COOLDOWN_MS)
+    }
+
+    /** Mắt xích vừa trả lời ngon gần nhất — nhà vừa bỏ cuộc bằng chữ sẽ bị bỏ qua khi xoay. */
+    @Volatile private var lastServedIndex = -1
+
+    /**
+     * Xoay nhà sau khi mô hình bỏ cuộc bằng chữ/chưa hoàn thành (anh chốt 26/12/2026):
+     * mắt xích vừa gánh bị cooldown một nhịp tối đa 5 giây, lần gọi kế tiếp trong cùng
+     * nhiệm vụ rơi vào nhà/key kế tiếp còn sẵn sàng. Chuỗi một mắt xích thì giữ nguyên
+     * (chờ cooldown rồi thử lại chính nó qua cơ chế neverStop, không dừng nhiệm vụ).
+     */
+    override fun rotateAfterGiveUp() {
+        if (links.size < 2) return
+        val i = lastServedIndex
+        if (i in links.indices) deadUntilMs[i] = nowMs() + MAX_KEY_COOLDOWN_MS
     }
 
     /** Mắt xích vừa sập vì lỗi đáng thông báo (hết lượt / key chết) và lỗi đó; chờ mắt xích khác chạy ngon thì báo [onSwitch]. */
@@ -351,6 +367,7 @@ class FailoverChatModel(
 
     /** Mắt xích [i] vừa chạy ngon: báo [onServed], và nếu trước đó có mắt xích KHÁC sập vì hết lượt / key chết thì báo [onSwitch]. */
     private fun onServedLink(i: Int, latencyMs: Long) {
+        lastServedIndex = i
         linkIds.getOrNull(i)?.let { onServed(it, latencyMs) }
         val from = pendingSwitchFrom
         val error = pendingSwitchError
@@ -431,7 +448,12 @@ class NeverStopChatModel(
     private val waitMs: Long = DEFAULT_WAIT_MS,
     private val onWait: (Long) -> Unit = {},
     private val delayer: suspend (Long) -> Unit = { delay(it) },
-) : StreamingChatModel {
+) : StreamingChatModel, RotatableChatModel {
+    /** Xoay nhà sau bỏ cuộc bằng chữ: chuyển thẳng xuống chuỗi đang chạy, không dựng lại chuỗi. */
+    override fun rotateAfterGiveUp() {
+        (current as? RotatableChatModel)?.rotateAfterGiveUp()
+    }
+
     // Dựng chuỗi đầu tiên ngay khi bọc (như hành vi modelFor cũ: mắt xích được dựng tại chỗ),
     // các vòng chờ key mới mới dựng lại.
     @Volatile private var current: ChatModel? = runCatching { build() }.getOrNull()
