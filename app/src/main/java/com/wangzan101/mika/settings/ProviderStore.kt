@@ -421,6 +421,7 @@ class ProviderStore(
         dir.mkdirs()
         load()
         loadKeyStatuses()
+        purgeKnownDeadAuthKeys()
     }
 
     fun list(): List<ProviderConfig> = _configs.value
@@ -548,6 +549,37 @@ class ProviderStore(
         }
     }
 
+    /** Key API chết xác thực thật thì xóa hẳn khỏi kho; phiên đăng nhập tài khoản không xóa theo đường này. */
+    private fun canDeleteAuthKey(providerId: String): Boolean {
+        val p = provider(providerId) ?: return false
+        return p.kind != ProviderConfig.Kind.ChatGpt && p.kind != ProviderConfig.Kind.Xai && p.signIn == null
+    }
+
+    @Synchronized
+    private fun removeProviderKeyAt(providerId: String, index: Int): Boolean {
+        if (index <= 0 || !canDeleteAuthKey(providerId)) return false
+        val all = providerKeys(providerId)
+        if (index > all.size) return false
+        setKeys(providerId, all.filterIndexed { i, _ -> i != index - 1 })
+        val statuses = _keyStatuses.value[providerId].orEmpty()
+        if (statuses.isNotEmpty()) {
+            val next = statuses.filterIndexed { i, _ -> i != index - 1 }
+            _keyStatuses.value = if (next.isEmpty()) _keyStatuses.value - providerId
+                else _keyStatuses.value + (providerId to next)
+            saveKeyStatuses()
+        }
+        return true
+    }
+
+    /** Dọn key đã biết chết Auth từ bản cũ ngay khi mở app; Quota/RateLimited chờ reset nên giữ nguyên. */
+    private fun purgeKnownDeadAuthKeys() {
+        for ((providerId, statuses) in _keyStatuses.value.toMap()) {
+            statuses.indices.reversed().forEach { i ->
+                if (statuses[i].lastErrorKind == "Auth") removeProviderKeyAt(providerId, i + 1)
+            }
+        }
+    }
+
     /** [FailoverChatModel] báo một mắt xích bắt đầu được gọi: ghi lần dùng; là mô hình chính thì cập nhật dòng «Đang chạy». */
     private fun noteKeyAttempt(link: ServingLink, role: ModelRole) {
         if (role == ModelRole.Main) _servingMain.value = link
@@ -567,6 +599,12 @@ class ProviderStore(
 
     /** Mắt xích vừa sập: ghi loại lỗi + thời điểm hết bị bỏ qua, để Cài đặt hiện chip «Hết lượt» / «Lỗi xác thực». */
     private fun noteKeyFailed(link: ServingLink, error: ModelError, cooldownUntilMs: Long) {
+        // Anh chốt 26/12/2026: Auth thật = key chết, tự xóa hẳn để khỏi tốn nhịp xoay;
+        // hết lượt/quota/rate-limit chỉ chờ reset nên GIỮ key, ghi cooldown như cũ.
+        if (error is ModelError.Auth && removeProviderKeyAt(link.providerId, link.keyIndex)) {
+            maybeRequestEliteReplenishment("${link.providerName} Auth, đã xóa key chết", force = true)
+            return
+        }
         val now = System.currentTimeMillis()
         updateKeyStatus(link.providerId, link.keyIndex) {
             it.copy(lastErrorKind = keyErrorKind(error), lastErrorAtMs = now, cooldownUntilMs = cooldownUntilMs, failCount = it.failCount + 1)
@@ -610,8 +648,9 @@ class ProviderStore(
             for (p in _providers.value) {
                 if (keyRows(p.id).isEmpty()) continue
                 val all = providerKeys(p.id).filter { it.isNotBlank() }
-                for ((i, key) in all.withIndex()) {
-                    recordKeyCheck(p.id, i + 1, validateKey(p, key))
+                // Đi ngược: key Auth bị xóa thật, chỉ số các key phía trước không bị lệch.
+                for (i in all.indices.reversed()) {
+                    recordKeyCheck(p.id, i + 1, validateKey(p, all[i]))
                     checked++
                 }
             }
@@ -695,11 +734,18 @@ class ProviderStore(
             KeyCheck.Alive -> updateKeyStatus(providerId, index) {
                 it.copy(lastErrorKind = null, cooldownUntilMs = 0L)
             }
-            is KeyCheck.Failed -> updateKeyStatus(providerId, index) {
-                it.copy(
-                    lastErrorKind = keyErrorKind(result.error), lastErrorAtMs = now,
-                    cooldownUntilMs = now + keyCooldownMs(result.error),
-                )
+            is KeyCheck.Failed -> {
+                if (result.error is ModelError.Auth && removeProviderKeyAt(providerId, index)) {
+                    maybeRequestEliteReplenishment("${provider(providerId)?.name ?: providerId} Auth, đã xóa key chết", force = true)
+                } else {
+                    // Quota/RateLimited/DailyBudget: hết lượt chờ reset, tuyệt đối giữ key.
+                    updateKeyStatus(providerId, index) {
+                        it.copy(
+                            lastErrorKind = keyErrorKind(result.error), lastErrorAtMs = now,
+                            cooldownUntilMs = now + keyCooldownMs(result.error),
+                        )
+                    }
+                }
             }
         }
     }

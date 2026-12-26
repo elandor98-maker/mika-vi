@@ -1126,7 +1126,7 @@ class ProviderStoreTest {
         assertEquals(listOf("sk-legacy"), store().providerKeys(p.id))
     }
 
-    @Test fun modelForBuildsOneLinkPerKeyInOrder() {
+    @Test fun modelForBuildsOnlyOneKeyLinkPerProvider() {
         val s = store()
         val p = connected(s, key = "k1")
         s.appendProviderKey(p.id, "k2")
@@ -1135,10 +1135,11 @@ class ProviderStoreTest {
         val model = s.modelFor(ModelRole.Main)
         // Chuỗi chính bọc NeverStopChatModel (tự nối vô hạn, không chờ bấm); mắt xích dựng ngay.
         assertTrue(model is NeverStopChatModel)
-        assertEquals(listOf("k1", "k2"), built.map { it.second })
+        // Mỗi nhà đúng một key hợp lệ trong chuỗi; key còn lại chỉ là kho dự trữ, không trải mắt xích.
+        assertEquals(listOf("k1"), built.map { it.second })
     }
 
-    @Test fun quotaOnFirstKeyRotatesToSecondKeyOfSameProvider() = runTest {
+    @Test fun quotaKeyIsKeptAndChainRotatesToAnotherProvider() = runTest {
         val called = mutableListOf<String?>()
         val s = ProviderStore(tmp.root, AesGcmKeyCipher { key }, userAgent = "Mika/1.2.3", modelFactory = { cfg, apiKey, _, _ ->
             object : ChatModel {
@@ -1150,12 +1151,14 @@ class ProviderStoreTest {
                 }
             }
         })
-        val p = s.connect("P", ProviderConfig.Kind.OpenAiCompat, "https://p.test/v1", "k1", listOf(ListedModel("m1")))
-        assertEquals(2, s.appendProviderKey(p.id, "k2"))
-        s.use(ModelRole.Main, p.id, "m1", none)
+        val p = s.connect("P", ProviderConfig.Kind.OpenAiCompat, "https://p.test/v1", "k1", listOf(ListedModel("deepseek-v4.1-flash")))
+        val q = s.connect("Q", ProviderConfig.Kind.OpenAiCompat, "https://q.test/v1", "k2", listOf(ListedModel("deepseek-v4.1-flash")))
+        s.use(ModelRole.Main, p.id, "deepseek-v4.1-flash", none)
         val reply = s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
-        // Key 1 hết hạn mức → tự chuyển key 2 của CÙNG nhà, không cần nhà khác
+        // Hết lượt chỉ chờ reset: giữ key nhà P, xoay sang nhà Q (mỗi nhà một key).
         assertEquals(listOf("k1", "k2"), called)
+        assertEquals(listOf("k1"), s.providerKeys(p.id))
+        assertEquals(listOf("k2"), s.providerKeys(q.id))
         assertEquals(Usage(3, 2), reply.usage)
     }
 
@@ -1319,7 +1322,10 @@ class ProviderStoreTest {
             "Gemini", ProviderConfig.Kind.Gemini, "https://generativelanguage.googleapis.com/v1beta",
             "k1", listOf(ListedModel("m1")),
         )
-        assertEquals(2, s.appendProviderKey(p.id, "k2"))
+        val q = s.connect(
+            "Gemini2", ProviderConfig.Kind.Gemini, "https://generativelanguage.googleapis.com/v1beta",
+            "k2", listOf(ListedModel("deepseek-v4.1-flash")),
+        )
         s.use(ModelRole.Main, p.id, "m1", none)
 
         val notices = mutableListOf<String>()
@@ -1330,24 +1336,24 @@ class ProviderStoreTest {
         collectJob.cancel()
 
         // Thông báo chuyển key: hãng + số key ở cả hai vế
-        assertEquals(listOf("Gemini key 1 hết lượt → đã chuyển sang Gemini · key 2/2"), notices)
+        assertEquals(listOf("Gemini key 1 hết lượt → đã chuyển sang Gemini2 · key 1/1"), notices)
         // Đang chạy: Gemini key 2/2
         val serving = s.servingMain.value
-        assertEquals("Gemini", serving?.providerName)
-        assertEquals(2, serving?.keyIndex)
-        assertEquals(2, serving?.keyCount)
+        assertEquals("Gemini2", serving?.providerName)
+        assertEquals(1, serving?.keyIndex)
+        assertEquals(1, serving?.keyCount)
         // Key 1 ghi lỗi hết hạn mức + cooldown còn hiệu lực; key 2 sạch lỗi và đã được dùng
         val st = s.keyStatuses.value[p.id]
         assertEquals("QuotaExceeded", st?.get(0)?.lastErrorKind)
         assertTrue(st!![0].cooldownUntilMs > System.currentTimeMillis())
-        assertNull(st[1].lastErrorKind)
-        assertTrue(st[1].lastUsedAtMs > 0)
-        // Danh sách key cho Cài đặt: đủ 2 key, đúng thứ tự xoay vòng, đuôi đã che, chip khớp trạng thái
+        assertNull(s.keyStatuses.value[q.id]?.get(0)?.lastErrorKind)
+        assertTrue(s.keyStatuses.value[q.id]!![0].lastUsedAtMs > 0)
+        // Key hết lượt được giữ lại chờ reset, không bị xóa như key Auth.
+        assertEquals(listOf("k1"), s.providerKeys(p.id))
         val rows = s.keyRows(p.id)
-        assertEquals(2, rows.size)
+        assertEquals(1, rows.size)
         assertEquals("…k1", rows[0].tail)
         assertEquals(KeyChip.Cooldown, rows[0].chip.chip)
-        assertEquals(KeyChip.Serving, rows[1].chip.chip)
         // Mở lại store trên cùng thư mục: trạng thái key vẫn còn
         assertEquals("QuotaExceeded", store().keyStatuses.value[p.id]?.get(0)?.lastErrorKind)
         // Thay toàn bộ key (đổi key) thì trạng thái của key cũ bị xoá, không dính sang key mới
@@ -1376,24 +1382,22 @@ class ProviderStoreTest {
 
         assertEquals(3, s.checkAllKeys())
         assertFalse(s.checkingKeys.value)
+        // Auth thật: xóa hẳn key dead. RateLimited: giữ key limited chờ reset.
+        assertEquals(listOf("good", "limited"), s.providerKeys(p.id))
         val st = s.keyStatuses.value[p.id]!!
-        assertEquals("Auth", st[0].lastErrorKind)
-        assertNull(st[1].lastErrorKind)
-        assertEquals("RateLimited", st[2].lastErrorKind)
-        assertTrue(st[2].cooldownUntilMs > System.currentTimeMillis())
-        // Chip trong Cài đặt khớp kết quả kiểm tra: key chết / sẵn sàng / hết lượt
+        assertNull(st[0].lastErrorKind)
+        assertEquals("RateLimited", st[1].lastErrorKind)
+        assertTrue(st[1].cooldownUntilMs > System.currentTimeMillis())
         val rows = s.keyRows(p.id)
-        assertEquals(KeyChip.AuthError, rows[0].chip.chip)
-        assertEquals(KeyChip.Ready, rows[1].chip.chip)
-        assertEquals(KeyChip.Cooldown, rows[2].chip.chip)
+        assertEquals(KeyChip.Ready, rows[0].chip.chip)
+        assertEquals(KeyChip.Cooldown, rows[1].chip.chip)
 
-        // Đợt kiểm tra sau: mọi key đều sống → lỗi đã ghi bị xoá sạch
         listerResult = { ModelListResult.Ok(listOf(ListedModel("m1"))) }
-        assertEquals(3, s.checkAllKeys())
+        assertEquals(2, s.checkAllKeys())
         val st2 = s.keyStatuses.value[p.id]!!
         assertNull(st2[0].lastErrorKind)
-        assertNull(st2[2].lastErrorKind)
-        assertEquals(0L, st2[2].cooldownUntilMs)
+        assertNull(st2[1].lastErrorKind)
+        assertEquals(0L, st2[1].cooldownUntilMs)
     }
 
     @Test fun dailyResetHintFollowsEachProvider() = runTest {
@@ -1497,10 +1501,9 @@ class ProviderStoreTest {
         s.use(ModelRole.Main, p.id, "m1", none)
 
         assertEquals(2, s.checkAllKeys())
-        val st = s.keyStatuses.value[p.id]!!
-        // Đường liệt kê nói cả hai key đều sống; lần gọi thật mới lộ key đầu đã chết
-        assertEquals("Auth", st[0].lastErrorKind)
-        assertNull(st[1].lastErrorKind)
+        // Gọi thật lộ Auth: xóa hẳn bad, chỉ còn good.
+        assertEquals(listOf("good"), s.providerKeys(p.id))
+        assertNull(s.keyStatuses.value[p.id]?.get(0)?.lastErrorKind)
     }
 
     /** v3.6 (mục 1): nhà cloud đã nối nhưng KHÔNG giữ vai nào vẫn tự vào chuỗi CHÍNH làm dự phòng — nhà chính chết là tự lùi xuống, khỏi chuyển tay. */
@@ -1871,9 +1874,10 @@ class ProviderStoreTest {
         assertEquals(2, s.appendProviderKey(p.id, "k2"))
         s.use(ModelRole.Main, p.id, "m1", none)
         s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
-        // Vòng đầu thử k1, k2 đều chết -> chờ đúng 1 nhịp -> key mới k3 được nhặt chạy tiếp.
+        // Mỗi nhà một key trong chuỗi: k1 Auth bị xóa, dựng lại mới thử k2; k2 Auth cũng bị xóa rồi k3 chạy.
         assertEquals(listOf("k1", "k2", "k3"), attempts)
-        assertEquals(1, waits)
+        assertEquals(listOf("k3"), s.providerKeys(p.id))
+        assertEquals(2, waits)
     }
 
     // Hết lượt ngày ở mọi key cũng vậy: giữ nhiệm vụ chờ, key mới dán vào là tự chạy tiếp.
