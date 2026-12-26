@@ -75,7 +75,6 @@ object CodeMode {
 
 internal object SearchTools : AgentTool {
     override val verb = Verb.SearchTools
-    override val label = "Tìm công cụ"
     override val risk = Risk.Read
     override val offScreen = true
     override val def = ToolDef(CodeMode.SEARCH_TOOL,
@@ -98,7 +97,6 @@ internal object SearchTools : AgentTool {
 
 internal object ExecuteTool : AgentTool {
     override val verb = Verb.ExecuteTool
-    override val label = "Chạy công cụ"
     override val risk = Risk.Read
     override val offScreen = true
     override val def = ToolDef(CodeMode.EXECUTE_TOOL,
