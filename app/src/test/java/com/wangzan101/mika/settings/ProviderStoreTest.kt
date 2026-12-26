@@ -1382,6 +1382,9 @@ class ProviderStoreTest {
 
         assertEquals(3, s.checkAllKeys())
         assertFalse(s.checkingKeys.value)
+        assertTrue(s.keyCheckNote.value!!.contains("Đã kiểm 3 nhà"))
+        assertTrue(s.keyCheckNote.value!!.contains("sống 1"))
+        assertTrue(s.keyCheckNote.value!!.contains("chết 1"))
         // Auth thật: xóa hẳn key dead. RateLimited: giữ key limited chờ reset.
         assertEquals(listOf("good", "limited"), s.providerKeys(p.id))
         val st = s.keyStatuses.value[p.id]!!
@@ -1389,7 +1392,8 @@ class ProviderStoreTest {
         assertEquals("RateLimited", st[1].lastErrorKind)
         assertTrue(st[1].cooldownUntilMs > System.currentTimeMillis())
         val rows = s.keyRows(p.id)
-        assertEquals(KeyChip.Ready, rows[0].chip.chip)
+        assertEquals("Sống", rows[0].chip.label)
+        assertTrue(st[0].lastCheckedAtMs > 0)
         assertEquals(KeyChip.Cooldown, rows[1].chip.chip)
 
         listerResult = { ModelListResult.Ok(listOf(ListedModel("m1"))) }

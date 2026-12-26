@@ -400,9 +400,9 @@ class FailoverChatModel(
 
     companion object {
         /** Nghẽn 35 giây chưa có hồi âm là đổi nhà/key ngay, không ngồi chờ một đường ì. */
-        const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 35_000L
+        const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 25_000L
         /** Đã có chữ rồi im lặng 12 giây là đứt truyền, đổi đường ngay. */
-        const val DEFAULT_STREAM_IDLE_TIMEOUT_MS = 12_000L
+        const val DEFAULT_STREAM_IDLE_TIMEOUT_MS = 10_000L
         /** Mỗi lần chờ khi vòng lại: 0,5–5 giây, xoay key ngay, hết key vòng tiếp. */
         const val MIN_WAIT_MS = 500L
         const val MAX_WAIT_MS = MAX_KEY_COOLDOWN_MS

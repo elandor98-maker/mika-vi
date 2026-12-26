@@ -50,6 +50,8 @@ data class KeyLinkStatus(
     val failCount: Int = 0,
     /** Tổng thời gian các lần chạy ngon (ms) để tính tốc độ trung bình. */
     val servedLatencyMs: Long = 0L,
+    /** Lần kiểm tra nhà sống gần nhất (epoch ms); 0 = chưa kiểm, không được ghi là sẵn sàng. */
+    val lastCheckedAtMs: Long = 0L,
 )
 
 /** Hạng khôn của model theo tên: Astra 6.3 > 6.2 > DeepSeek V4.1/V4 > Claude mạnh > còn lại. */
@@ -135,7 +137,10 @@ data class KeyChipUi(val chip: KeyChip, val label: String, val hint: String? = n
  */
 fun keyChipUi(status: KeyLinkStatus?, isServing: Boolean, nowMs: Long, dailyResetHint: String = "mở lại ~15:00"): KeyChipUi {
     if (isServing) return KeyChipUi(KeyChip.Serving, "Đang dùng")
-    val s = status ?: return KeyChipUi(KeyChip.Ready, "Sẵn sàng")
+    val s = status ?: return KeyChipUi(KeyChip.Ready, "Chưa kiểm")
+    if (s.lastCheckedAtMs <= 0L && s.lastErrorKind == null && s.servedCount == 0) {
+        return KeyChipUi(KeyChip.Ready, "Chưa kiểm")
+    }
     if (s.lastErrorKind == "Auth" || s.lastErrorKind == "SignInExpired") {
         return KeyChipUi(KeyChip.AuthError, "Lỗi xác thực", "key chết — hãy thay key mới")
     }
@@ -149,7 +154,7 @@ fun keyChipUi(status: KeyLinkStatus?, isServing: Boolean, nowMs: Long, dailyRese
         }
         return KeyChipUi(KeyChip.Cooldown, "Hết lượt", hint)
     }
-    return KeyChipUi(KeyChip.Ready, "Sẵn sàng")
+    return KeyChipUi(KeyChip.Ready, "Sống")
 }
 
 /** Đuôi key để hiển thị (chỉ 4 ký tự cuối); key ngắn hơn thì hiện nguyên nhưng vẫn có dấu "…" báo là bản che. */

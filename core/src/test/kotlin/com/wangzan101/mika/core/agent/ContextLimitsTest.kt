@@ -52,7 +52,9 @@ class ContextLimitsTest {
             assertTrue("$w", l.target < l.trigger)
         }
         // 按模型给的触发点:限在下限和可用窗口之间;目标跟着降
-        assertEquals(16_000, ContextLimits.of(32_000, triggerOverride = 1_000).trigger)
+        assertEquals(4_096, ContextLimits.of(32_000, triggerOverride = 1_000).trigger)
+        assertEquals(65_536, ContextLimits.of(1_000_000, triggerOverride = 65_536).trigger)
+        assertTrue(ContextLimits.of(1_000_000, triggerOverride = 65_536).target < 65_536)
         assertEquals(24_000, ContextLimits.of(32_000, triggerOverride = 99_999).trigger)
         val low = ContextLimits.of(1_000_000, triggerOverride = 600_000)
         assertEquals(600_000, low.trigger)

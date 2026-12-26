@@ -212,6 +212,7 @@ data class ModelSetupUi(
     val keyRows: Map<String, List<KeyRowUi>> = emptyMap(),
     /** Phòng AI v3.5: đang chạy đợt «Kiểm tra tất cả key» hay không (nút kiểm tra hiện trạng thái + khóa bấm). */
     val checkingKeys: Boolean = false,
+    val keyCheckNote: String? = null,
     val listing: Map<String, ListState> = emptyMap(),
     /** ChatGPT 服务商的账号;没有这家时为 null。 */
     val chatGptAccount: ChatGptAccount? = null,
@@ -349,7 +350,7 @@ class ModelSetupViewModel(
     init {
         // 别处(开发者选项等)改了存储时跟着更新
         scope.launch {
-            merge(store.providers, store.configs, store.roles, store.keyStatuses, store.servingMain, store.providerKeyRevisions, store.checkingKeys)
+            merge(store.providers, store.configs, store.roles, store.keyStatuses, store.servingMain, store.providerKeyRevisions, store.checkingKeys, store.keyCheckNote)
                 .collect { sync() }
         }
         speech?.let { s -> scope.launch { s.choice.collect { sync() } } }
@@ -412,6 +413,7 @@ class ModelSetupViewModel(
             keyed = providers.filter { store.hasKey(it.id) }.map { it.id }.toSet(),
             keyRows = providers.associate { it.id to store.keyRows(it.id) },
             checkingKeys = store.checkingKeys.value,
+            keyCheckNote = store.keyCheckNote.value,
             chatGptAccount = store.chatGptProvider()?.let { p ->
                 store.chatGptSession(p.id).let { ChatGptAccount(it?.email.orEmpty(), it?.signedIn == true) }
             },

@@ -365,7 +365,9 @@ private fun ProvidersSection(ui: ModelSetupUi, actions: ModelSetupActions) {
         GroupLabel(ModelsCopy.PROVIDERS)
         GroupCard {
             ui.providers.forEachIndexed { i, p ->
-                val line = if (ui.signedOut(p)) ModelsCopy.CHATGPT_SIGNED_OUT else ModelsCopy.providerLine(p, ui.listing[p.id], ui.rolesOf(p))
+                val baseLine = if (ui.signedOut(p)) ModelsCopy.CHATGPT_SIGNED_OUT else ModelsCopy.providerLine(p, ui.listing[p.id], ui.rolesOf(p))
+                val health = ui.keyRows[p.id]?.firstOrNull()?.chip?.label
+                val line = if (health.isNullOrBlank()) baseLine else "$baseLine · $health"
                 // 有用着却没试通过的模型、或跳过测试存下且已经在用:这一行就提醒「没测试通过」
                 val warning = ModelsCopy.UNVERIFIED.takeIf {
                     ui.unverified(p).isNotEmpty() || (ui.untested(p) && ui.rolesOf(p).isNotEmpty())
@@ -385,8 +387,8 @@ private fun ProvidersSection(ui: ModelSetupUi, actions: ModelSetupActions) {
             GroupCard {
                 ListRow(
                     MikaIcons.Refresh,
-                    if (ui.checkingKeys) "Đang kiểm tra key…" else "Kiểm tra tất cả key",
-                    "Thử từng key một lần gọi nhẹ để biết key nào còn sống, key nào hết lượt hay đã chết",
+                    if (ui.checkingKeys) "Đang kiểm nhà sống…" else "Kiểm tra tất cả key",
+                    ui.keyCheckNote ?: "Kiểm song song từng nhà: sống, hết lượt, chết hay chưa rõ hiện ngay tại đây",
                     first = true,
                     onClick = if (ui.checkingKeys) null else actions.checkAllKeys,
                 ) { RowChevron() }

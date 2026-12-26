@@ -53,6 +53,12 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -408,6 +414,10 @@ class ProviderStore(
     /** Đang kiểm tra trước toàn bộ key hay không (v3.5): nút «Kiểm tra tất cả key» trong Cài đặt đọc ở đây. */
     val checkingKeys: StateFlow<Boolean> = _checkingKeys.asStateFlow()
 
+    private val _keyCheckNote = MutableStateFlow<String?>(null)
+    /** Tiến trình/kết quả kiểm nhà sống hiện ngay trong Cài đặt, không để anh nhìn nút quay mù. */
+    val keyCheckNote: StateFlow<String?> = _keyCheckNote.asStateFlow()
+
     /** Chỉ một đợt kiểm tra key chạy tại một thời điểm (nút bấm tay và đợt tự động khi mở app dùng chung). */
     private val keyCheckMutex = Mutex()
 
@@ -507,6 +517,7 @@ class ProviderStore(
                         servedCount = (o["s"] as? JsonPrimitive)?.intOrNull ?: 0,
                         failCount = (o["f"] as? JsonPrimitive)?.intOrNull ?: 0,
                         servedLatencyMs = (o["l"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                        lastCheckedAtMs = (o["k"] as? JsonPrimitive)?.longOrNull ?: 0L,
                     )
                 }.take(keys[pid]?.size ?: 0)
             }.filterValues { it.isNotEmpty() }
@@ -526,6 +537,7 @@ class ProviderStore(
                             if (s.servedCount > 0) put("s", s.servedCount)
                             if (s.failCount > 0) put("f", s.failCount)
                             if (s.servedLatencyMs > 0) put("l", s.servedLatencyMs)
+                            if (s.lastCheckedAtMs > 0) put("k", s.lastCheckedAtMs)
                         }
                     }
                 }
@@ -593,6 +605,7 @@ class ProviderStore(
                 lastErrorKind = null, cooldownUntilMs = 0L,
                 servedCount = it.servedCount + 1,
                 servedLatencyMs = it.servedLatencyMs + latencyMs.coerceAtLeast(0L),
+                lastCheckedAtMs = System.currentTimeMillis(),
             )
         }
     }
@@ -644,17 +657,57 @@ class ProviderStore(
         lastKeyCheckAtMs = System.currentTimeMillis()
         _checkingKeys.value = true
         try {
-            var checked = 0
-            for (p in _providers.value) {
-                if (keyRows(p.id).isEmpty()) continue
-                val all = providerKeys(p.id).filter { it.isNotBlank() }
-                // Đi ngược: key Auth bị xóa thật, chỉ số các key phía trước không bị lệch.
-                for (i in all.indices.reversed()) {
-                    recordKeyCheck(p.id, i + 1, validateKey(p, all[i]))
-                    checked++
+            data class Job(val provider: Provider, val index: Int, val key: String)
+            val jobs = _providers.value.flatMap { provider ->
+                if (keyRows(provider.id).isEmpty()) emptyList()
+                else providerKeys(provider.id).filter { it.isNotBlank() }
+                    .mapIndexed { i, key -> Job(provider, i + 1, key) }
+            }
+            if (jobs.isEmpty()) {
+                _keyCheckNote.value = "Chưa có nhà nào để kiểm"
+                return 0
+            }
+            var done = 0; var alive = 0; var limited = 0; var dead = 0; var unknown = 0
+            fun note(finished: Boolean = false) {
+                val clock = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale("vi", "VN"))
+                    .format(java.util.Date())
+                _keyCheckNote.value = if (finished)
+                    "Đã kiểm ${jobs.size} nhà lúc $clock · sống $alive · hết lượt $limited · chết $dead · chưa rõ $unknown"
+                else
+                    "Đang kiểm nhà sống $done/${jobs.size} · sống $alive · hết lượt $limited · chết $dead · chưa rõ $unknown"
+            }
+            note()
+            val gate = Semaphore(6)
+            val results = coroutineScope {
+                jobs.map { job ->
+                    async {
+                        val result = gate.withPermit {
+                            // Một nhà ì không được giữ cả đợt: 12 giây không hồi âm là chưa rõ,
+                            // giữ key chờ lượt sau, không kết luận chết.
+                            withTimeoutOrNull(KEY_CHECK_TIMEOUT_MS) { validateKey(job.provider, job.key) }
+                                ?: KeyCheck.Inconclusive
+                        }
+                        synchronized(this@ProviderStore) {
+                            done++
+                            when (result) {
+                                KeyCheck.Alive -> alive++
+                                KeyCheck.Inconclusive -> unknown++
+                                is KeyCheck.Failed -> if (result.error is ModelError.Auth) dead++ else limited++
+                            }
+                            note()
+                        }
+                        job to result
+                    }
+                }.awaitAll()
+            }
+            // Ghi ngược theo từng nhà: Auth bị xóa thật không làm lệch chỉ số key còn lại.
+            results.groupBy { it.first.provider.id }.values.forEach { group ->
+                group.sortedByDescending { it.first.index }.forEach { (job, result) ->
+                    recordKeyCheck(job.provider.id, job.index, result)
                 }
             }
-            return checked
+            note(finished = true)
+            return jobs.size
         } finally {
             _checkingKeys.value = false
             keyCheckMutex.unlock()
@@ -730,9 +783,11 @@ class ProviderStore(
     private fun recordKeyCheck(providerId: String, index: Int, result: KeyCheck) {
         val now = System.currentTimeMillis()
         when (result) {
-            KeyCheck.Inconclusive -> Unit
+            KeyCheck.Inconclusive -> updateKeyStatus(providerId, index) {
+                it.copy(lastCheckedAtMs = now)
+            }
             KeyCheck.Alive -> updateKeyStatus(providerId, index) {
-                it.copy(lastErrorKind = null, cooldownUntilMs = 0L)
+                it.copy(lastErrorKind = null, cooldownUntilMs = 0L, lastCheckedAtMs = now)
             }
             is KeyCheck.Failed -> {
                 if (result.error is ModelError.Auth && removeProviderKeyAt(providerId, index)) {
@@ -742,7 +797,7 @@ class ProviderStore(
                     updateKeyStatus(providerId, index) {
                         it.copy(
                             lastErrorKind = keyErrorKind(result.error), lastErrorAtMs = now,
-                            cooldownUntilMs = now + keyCooldownMs(result.error),
+                            cooldownUntilMs = now + keyCooldownMs(result.error), lastCheckedAtMs = now,
                         )
                     }
                 }
@@ -1229,9 +1284,12 @@ class ProviderStore(
         val source = UsageSource(cfg.providerId, p?.name ?: cfg.name, cfg.model, UsagePurpose.of(role))
         val listed = listedOf(cfg)
         val settings = p?.contextSettings?.get(cfg.model)
-        val configured = if (settings == null) cfg else cfg.copy(capabilities = cfg.capabilities.copy(
-            contextTokens = settings.windowTokens ?: cfg.capabilities.contextTokens,
-            compactionTriggerTokens = settings.triggerTokens,
+        val windowTokens = settings?.windowTokens ?: cfg.capabilities.contextTokens
+        val configured = cfg.copy(capabilities = cfg.capabilities.copy(
+            contextTokens = windowTokens,
+            // Việc thường không gửi hàng trăm nghìn token mỗi lượt: nén checkpoint tự động ở 64K,
+            // trừ khi anh đã đặt ngưỡng riêng cho model này.
+            compactionTriggerTokens = settings?.triggerTokens ?: minOf(windowTokens, 65_536),
         ))
         return modelFactory(configured, keyOverride ?: apiKey(cfg.id), listed?.endpoint, ClientSetup(
             headers(p?.sessionHeader, session, cfg.baseUrl),
@@ -1909,7 +1967,8 @@ class ProviderStore(
         private const val LEGACY_DEFAULT_CONTEXT_TOKENS = 64_000
 
         /** Kiểm tra key tự động khi mở app (v3.5): hai đợt tự kiểm tra cách nhau ít nhất chừng này. */
-        private const val AUTO_CHECK_MIN_INTERVAL_MS = 5 * 60_000L
+        private const val AUTO_CHECK_MIN_INTERVAL_MS = 2 * 60_000L
+        private const val KEY_CHECK_TIMEOUT_MS = 12_000L
 
         /** `uses` 里每个用途的 `use`:具体模型(另记 `config`)、用主模型、不用。旧版本的文件里只有 `roles`。 */
         private const val USE_MODEL = "model"

@@ -32,9 +32,13 @@ class ContextLimits private constructor(
             val usable = w - minOf(MAX_OUTPUT_RESERVE, w / 4)
             val margin = minOf(MARGIN_TOKENS, usable / 4)
             val floor = minOf((w * MIN_TRIGGER_SHARE).toInt(), usable)
-            val trigger = (triggerOverride ?: (usable - margin)).coerceIn(floor, usable)
-            val target = minOf((usable * AFTER_COMPACTION).toInt(), trigger - margin).coerceAtLeast(0)
-            return ContextLimits(w, usable, trigger, margin, target, floor)
+            // Trigger rõ ràng là trần tốc độ anh/app chọn (vd nén ở 64K dù cửa sổ 1M):
+            // tôn trọng nó thay vì ép tối thiểu nửa cửa sổ làm mỗi lượt gửi hàng trăm nghìn token.
+            val trigger = if (triggerOverride != null) triggerOverride.coerceIn(minOf(4_096, usable), usable)
+                else (usable - margin).coerceIn(floor, usable)
+            val fastMargin = if (triggerOverride != null) minOf(margin, maxOf(1_024, trigger / 4)) else margin
+            val target = minOf((usable * AFTER_COMPACTION).toInt(), trigger - fastMargin).coerceAtLeast(0)
+            return ContextLimits(w, usable, trigger, fastMargin, target, floor)
         }
     }
 }
