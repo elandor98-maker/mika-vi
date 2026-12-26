@@ -56,12 +56,14 @@ class SeedPackTest {
         assertTrue(items.any { it.content.contains("ghét báo cáo suông") })
 
         val seeded = skills.list()
-        assertEquals(listOf("bat-tat-den-pin", "bat-tat-wifi-bluetooth", "mo-ung-dung-theo-ten"), seeded.map { it.name }.sorted())
+        assertEquals(listOf("bat-tat-den-pin", "bat-tat-wifi-bluetooth", "lam-toi-xong", "mo-ung-dung-theo-ten", "tiet-kiem-token"), seeded.map { it.name }.sorted())
         // Nạp qua put() (kỹ năng đã nhận) chứ không phải putPending(): mục Chờ duyệt phải trống,
         // trạng thái là trial như kỹ năng vừa được nhận theo cơ chế gốc.
         assertTrue(skills.pending().isEmpty())
         assertTrue(seeded.all { it.status == SkillStatus.trial })
         assertTrue(seeded.single { it.name == "bat-tat-den-pin" }.markdown.contains("Đèn pin"))
+        assertTrue("skill phải gắn công cụ thật", seeded.single { it.name == "lam-toi-xong" }.markdown.contains("check_result"))
+        assertTrue(seeded.single { it.name == "tiet-kiem-token" }.markdown.contains("check_result"))
     }
 
     @Test fun secondRunNeverResurrectsDeletedEntries() {
@@ -75,7 +77,7 @@ class SeedPackTest {
         assertTrue(SeedPack.seedIfNeeded(store, skills, flag, now))
         assertEquals(22, store.items.value.size)
         assertNull(skills.get("bat-tat-den-pin"))
-        assertEquals(2, skills.list().size)
+        assertEquals(4, skills.list().size)
     }
 
     @Test fun lostFlagDoesNotDuplicate() {
