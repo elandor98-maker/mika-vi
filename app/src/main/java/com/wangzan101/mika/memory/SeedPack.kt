@@ -35,7 +35,7 @@ import java.io.File
  *   theo nội dung/tên nên không ghi trùng.
  */
 object SeedPack {
-    const val FLAG_NAME = "seed_pack_v5_done"
+    const val FLAG_NAME = "seed_pack_v6_done"
 
     /** Một sự kiện nạp sẵn: nội dung + từ khoá để truy hồi. */
     private data class SeedFact(val kind: MemoryKind, val content: String, val keywords: List<String>)
@@ -238,6 +238,45 @@ object SeedPack {
             """,
             now = now,
         ),
+        skill(
+            name = "lam-toi-xong",
+            display = "Làm tới xong",
+            description = "Làm nhiệm vụ tới khi đạt điều kiện xong việc, kiểm bằng công cụ check_result trước khi báo",
+            terms = listOf("làm tới xong", "làm đến cùng", "kiểm kết quả", "check_result"),
+            body = """
+                ## Công cụ thật của kỹ năng này
+
+                - `check_result`: bộ kiểm kết quả — đưa từng điều kiện xong việc kèm bằng chứng đọc/đo được; thiếu bằng chứng là chưa đạt.
+                - Công cụ hành động của nhiệm vụ (điện thoại/web/hộp cát) để làm và để lấy bằng chứng.
+
+                ## Cách làm
+
+                1. Chốt điều kiện xong việc đo được trước khi làm (số, dòng chữ, trạng thái màn hình).
+                2. Làm bằng công cụ; kẹt một cách thì đổi cách khác cơ chế, không dừng, không báo chưa cấp quyền (quyền đã cấp).
+                3. Trước khi báo xong BẮT BUỘC gọi `check_result` với bằng chứng thật của từng điều kiện.
+                4. `passed=false` thì làm tiếp đúng phần `unmet`; chỉ báo đạt khi `passed=true`, kèm mốc `checkpoint`.
+            """,
+            now = now,
+        ),
+        skill(
+            name = "tiet-kiem-token",
+            display = "Tiết kiệm token",
+            description = "Đi đường ngắn nhất, kiểm checkpoint bằng check_result kèm ngân sách token",
+            terms = listOf("tiết kiệm token", "đường ngắn nhất", "ngân sách token", "check_result"),
+            body = """
+                ## Công cụ thật của kỹ năng này
+
+                - `check_result` với `tokensUsed`/`tokenBudget`: ra số phần trăm ngân sách đã dùng + bước tiếp.
+                - Đọc đúng phần cần (không đọc lại cả màn hình/trang khi đã có số liệu).
+
+                ## Cách làm
+
+                1. Chọn đường ít bước nhất tới điều kiện xong việc; gộp các bước độc lập.
+                2. Mỗi mốc xong một phần, gọi `check_result` ghi checkpoint đo được thay vì kể dài.
+                3. Token từ 80% ngân sách mà chưa đạt: bỏ phần phụ, chỉ làm phần `unmet` bằng cách ngắn hơn.
+            """,
+            now = now,
+        ),
     )
 
     /**
@@ -260,7 +299,7 @@ object SeedPack {
             if (skills.get(s.name) == null) skills.put(s)
         }
         flagFile.parentFile?.mkdirs()
-        flagFile.writeText("v5\n")
+        flagFile.writeText("v6\n")
         return true
     }
 
