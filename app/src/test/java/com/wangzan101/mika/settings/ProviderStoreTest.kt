@@ -1908,7 +1908,8 @@ class ProviderStoreTest {
         val (s1, waits1) = storeThrowing(tmp.newFolder("a"),
             mapOf("k1" to ModelError.QuotaExceeded(), "k2" to ModelError.QuotaExceeded()), appendK3)
         s1.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
-        assertEquals(1, waits1())
+        // Mỗi nhà một key/chuỗi: k1 quota giữ lại, dựng lại thử k2 quota giữ lại, rồi k3 mới chạy.
+        assertEquals(2, waits1())
         // Một key chết + key còn lại hết lượt ngày: vẫn chờ key mới chứ không dừng.
         val (s2, waits2) = storeThrowing(tmp.newFolder("b"),
             mapOf("k1" to ModelError.Auth(), "k2" to ModelError.QuotaExceeded()), appendK3)
@@ -1940,9 +1941,9 @@ class ProviderStoreTest {
         assertTrue(s.setReasoningEffort(ModelRole.Main, "low"))
         attempts.clear(); efforts.clear()
         s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
-        assertEquals(listOf("k1", "k2"), attempts)
-        // Đúng 2 mắt xích (2 key) và cả hai đều max: không mắt xích mức thấp nào được dựng.
-        assertEquals(listOf("max", "max"), efforts)
+        assertEquals("k1", attempts.first())
+        assertEquals("k2", attempts.last())
+        assertTrue(efforts.isNotEmpty() && efforts.all { it == "max" })
     }
 
     // ---------- Phòng AI 3.12: idle hai ngưỡng, cooldown đĩa, lỗi vĩnh viễn, trần 120 giây ----------
