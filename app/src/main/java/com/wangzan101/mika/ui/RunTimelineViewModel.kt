@@ -335,15 +335,27 @@ class RunTimelineViewModel(
             "answer" to "Câu trả lời", "path" to "Đường dẫn", "url" to "Địa chỉ web",
             "changed" to "Màn hình có thay đổi không", "recoverable" to "Có tự sửa tiếp được không",
             "guard" to "Cảnh báo an toàn", "severity" to "Mức cảnh báo", "code" to "Loại cảnh báo", "evidence" to "Bằng chứng",
+            "passed" to "Đạt hết chưa", "metCount" to "Điều kiện đã đạt", "totalCount" to "Tổng điều kiện",
+            "unmet" to "Chưa đạt", "checkpoint" to "Mốc kiểm chứng", "nextStep" to "Bước tiếp",
+            "tokenPercent" to "Token đã dùng (phần trăm ngân sách)",
         )
 
-        /** Dòng kỹ thuật không giúp anh hiểu việc: bỏ hẳn khỏi phần mở rộng. */
+        /** Khóa kỹ thuật tiếng Anh: bỏ hẳn khỏi phần mở rộng (anh chốt 26/12/2026). */
+        private val SKIP_KEYS = setOf(
+            "currentApp", "snapshotId", "screenshotId", "screenChangedDuringRead", "foregroundUnknown",
+            "hint", "viewport", "elements", "truncated", "latencyMs", "durationMs", "moreTools",
+            "kind", "file", "guard", "ref", "refs", "bounds", "x", "y", "width", "height",
+            "obsId", "obsIds", "mediaId", "runId", "step", "source", "changed",
+        )
+
+        /** Dòng kỹ thuật không giúp anh hiểu việc: bỏ hẳn khỏi phần mở rộng.
+         *  Chỉ hiện khóa có nhãn tiếng Việt trong [KEY_LABELS]; khóa lạ (tiếng Anh) ẩn luôn. */
         private fun isNoise(key: String, el: kotlinx.serialization.json.JsonElement): Boolean {
+            if (key in SKIP_KEYS || key !in KEY_LABELS) return true
             val raw = (el as? JsonPrimitive)?.contentOrNull
             return when (key) {
                 "exitCode" -> raw == "0"
                 "timedOut", "killedBySystem", "outputTruncated" -> raw == "false"
-                "durationMs", "moreTools", "kind", "file", "guard" -> true
                 "network" -> raw == "on"
                 else -> false
             }
@@ -356,8 +368,10 @@ class RunTimelineViewModel(
             fun value(key: String, el: kotlinx.serialization.json.JsonElement, indent: String) {
                 val label = KEY_LABELS[key] ?: key.replace('_', ' ')
                 when (el) {
-                    is JsonObject -> { lines += "$indent$label:"; el.forEach { (k, v) -> value(k, v, "$indent  ") } }
-                    is JsonArray -> { lines += "$indent$label:"; el.forEach { value("mục", it, "$indent  ") } }
+                    is JsonObject -> { val kids = el.filterKeys { !isNoise(it, el[it]!!) }
+                        if (kids.isNotEmpty()) { lines += "$indent$label:"; kids.forEach { (k, v) -> value(k, v, "$indent  ") } } }
+                    is JsonArray -> { val items = el.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter { it.isNotBlank() }
+                        if (items.isNotEmpty()) lines += "$indent$label: " + items.joinToString("; ") { it.take(120) } }
                     is JsonPrimitive -> {
                         val raw = el.contentOrNull ?: el.toString()
                         when (key) {
@@ -367,7 +381,7 @@ class RunTimelineViewModel(
                         }
                         val shown = when {
                             key == "ok" -> if (raw == "true") "Xong" else "Chưa xong"
-                            key == "network" && raw == "off" -> "Chưa cấp mạng cho hộp cát phụ (không phải điện thoại mất mạng)"
+                            key == "network" && raw == "off" -> "Hộp cát phụ đang tắt mạng (không phải điện thoại mất mạng, việc vẫn làm tiếp được)"
                             key == "network" && raw == "on" -> "Có mạng"
                             key == "moreTools" -> "Đã mở thêm công cụ hộp cát phụ cho các bước sau"
                             key == "name" -> skillLabel(raw)
