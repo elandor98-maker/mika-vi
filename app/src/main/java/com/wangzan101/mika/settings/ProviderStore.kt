@@ -1139,7 +1139,7 @@ class ProviderStore(
             st == null || (st.lastErrorKind != "Auth" && st.cooldownUntilMs <= now)
         }
         val candidates = usable.ifEmpty { all.indices.toList() }
-        val bestIndex = candidates.maxByOrNull { i -> keyScore(statuses.getOrNull(i), cfg.model) } ?: -1
+        val bestIndex = candidates.maxByOrNull { i -> keyScore(statuses.getOrNull(i), cfg.model) + i * 0.001 } ?: -1 // hòa điểm: key mới gắn (tươi) chạy trước
         return listOf(
             buildMetered(cfg, role, session, keyOverride = all.getOrNull(bestIndex)) to
                 ServingLink(cfg.providerId, providerName, if (bestIndex < 0) 0 else bestIndex + 1, all.size, cfg.model),
