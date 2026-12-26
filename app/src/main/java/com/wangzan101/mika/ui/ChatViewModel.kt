@@ -2133,6 +2133,7 @@ class ToolLabels(private val tools: ToolIndex, private val legacy: LegacyNames =
             "请你接手" to R.string.tool_takeover,
             "请你同意" to R.string.tool_confirm,
             "等待" to R.string.tool_wait,
+            "核查结果" to R.string.tool_check_result,
             "检查屏幕" to R.string.tool_diagnose,
             "返回" to R.string.tool_back,
             "按键" to R.string.tool_press_key,
