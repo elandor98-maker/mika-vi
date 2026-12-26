@@ -65,6 +65,7 @@ fun PlansScreen(context: Context, onBack: () -> Unit, onOpenConversation: (Strin
     var editing by remember { mutableStateOf<TriggerDefinition?>(null) }
     var deleting by remember { mutableStateOf<TriggerDefinition?>(null) }
     var acting by remember { mutableStateOf<TriggerDefinition?>(null) }
+    var detail by remember { mutableStateOf<TriggerDefinition?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var segment by rememberSaveable { mutableIntStateOf(0) }
     // 从系统设置回来时重读:刚开了权限,提示就该消失
@@ -123,6 +124,7 @@ fun PlansScreen(context: Context, onBack: () -> Unit, onOpenConversation: (Strin
         ActionSheet(
             plan.reminderText ?: plan.goal,
             listOf(
+                SheetAction(tr(R.string.plans_detail)) { detail = plan },
                 SheetAction(tr(R.string.plans_open_chat)) { onOpenConversation(plan.threadId) },
                 SheetAction(tr(R.string.plans_run_now)) { act { TriggerRuntime.runNow(context, plan.id) } },
                 SheetAction(tr(R.string.plans_edit_time)) { editing = plan },
@@ -130,6 +132,14 @@ fun PlansScreen(context: Context, onBack: () -> Unit, onOpenConversation: (Strin
             ),
             onDismiss = { acting = null },
         )
+    }
+
+    detail?.let { plan ->
+        val last = snapshot.windows.filter { it.triggerId == plan.id }.maxByOrNull { it.dueAtMs }
+        MikaDialog(onDismissRequest = { detail = null }, title = { Text(plan.reminderText ?: plan.goal) },
+            text = { Text(planDetailText(plan, last)) },
+            confirmButton = { TextButton(onClick = { detail = null; onOpenConversation(plan.threadId) }) { Text(tr(R.string.plans_open_chat)) } },
+            dismissButton = { TextButton(onClick = { detail = null }) { Text(tr(R.string.cancel)) } })
     }
 
     creating?.let { threadId ->
@@ -183,7 +193,8 @@ private fun PlanRow(plan: TriggerDefinition, last: TriggerWindow?, first: Boolea
         plan.intervalMs != null -> trPlural(R.plurals.plans_every_minutes, (plan.intervalMs!! / 60_000).toInt())
         else -> tr(R.string.plans_once)
     }
-    val when_ = if (plan.enabled) tr(R.string.plans_next, repeat, formatPlanTime(plan.nextAtMs)) else "$repeat · $status"
+    val when_ = if (plan.enabled) tr(R.string.plans_cycle, repeat) + " · " + tr(R.string.plans_next_at, formatPlanTime(plan.nextAtMs))
+        else tr(R.string.plans_cycle, repeat) + " · " + tr(R.string.plans_status, status)
     val subtitle = plan.conditionGoal?.let {
         tr(if (plan.notifyWhen == ConditionNotify.EachTimeMet) R.string.plans_condition_each else R.string.plans_condition, it, when_)
     } ?: when_
@@ -219,4 +230,26 @@ private fun windowLabel(w: TriggerWindow): String = when (w.state) {
     TriggerWindowState.Failed -> tr(R.string.plans_check_failed)
     TriggerWindowState.Unknown -> tr(R.string.plans_result_pending)
     TriggerWindowState.Claimed, TriggerWindowState.Dispatched, TriggerWindowState.ActionDispatched -> tr(R.string.plans_running_now)
+}
+
+/** Chu kỳ lặp của một tác vụ, chữ ngắn dễ xem như Muse. */
+internal fun planCycleText(plan: TriggerDefinition): String = when {
+    plan.calendarTime != null -> {
+        val days = if (plan.calendarDays.isEmpty()) tr(R.string.plans_every_day) else plan.calendarDays.joinToString(tr(R.string.list_sep)) {
+            if (it in 1..7) java.time.DayOfWeek.of(it).getDisplayName(java.time.format.TextStyle.SHORT, uiLocale()) else "?"
+        }
+        "$days ${plan.calendarTime} (${plan.calendarZone})"
+    }
+    plan.intervalMs != null -> trPlural(R.plurals.plans_every_minutes, (plan.intervalMs!! / 60_000).toInt())
+    else -> tr(R.string.plans_once)
+}
+
+/** Chi tiết khi bấm vào thẻ: việc, chu kỳ, lần trước, lần tới, trạng thái. */
+internal fun planDetailText(plan: TriggerDefinition, last: TriggerWindow?): String = buildString {
+    appendLine(tr(R.string.plans_goal_label, plan.reminderText ?: plan.goal))
+    plan.conditionGoal?.let { appendLine(tr(R.string.plans_condition_label, it)) }
+    appendLine(tr(R.string.plans_cycle, planCycleText(plan)))
+    appendLine(last?.let { lastResult(plan, it) } ?: tr(R.string.plans_never_run))
+    if (plan.enabled) appendLine(tr(R.string.plans_next_at, formatPlanTime(plan.nextAtMs)))
+    append(tr(R.string.plans_status, if (plan.enabled) tr(R.string.drawer_running) else tr(R.string.chat_paused)))
 }
