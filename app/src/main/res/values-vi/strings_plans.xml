@@ -74,4 +74,10 @@
     <string name="plans_running_now">Đang chạy</string>
     <string name="trigger_deleted">Tác vụ đã lên lịch đã bị xóa</string>
     <string name="trigger_busy">Tác vụ này vẫn đang chạy</string>
+    <string name="plans_detail">Xem chi tiết</string>
+    <string name="plans_cycle">Chu kỳ: %1$s</string>
+    <string name="plans_next_at">Lần tới: %1$s</string>
+    <string name="plans_status">Trạng thái: %1$s</string>
+    <string name="plans_goal_label">Việc: %1$s</string>
+    <string name="plans_condition_label">Điều kiện: %1$s</string>
 </resources>
