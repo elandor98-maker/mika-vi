@@ -305,6 +305,7 @@ class RunTimelineViewModel(
             "tools_escalated" -> "Đã mở đủ công cụ điện thoại và hộp cát phụ để làm tiếp"
             "foreground_unknown_recovery" -> "Chưa rõ ứng dụng phía trước: đang tự phục hồi, không dừng việc"
             "network_recovery" -> "Mạng chập chờn: đang làm tiếp trong môi trường phụ và thử lại đường mạng khác, không dừng việc"
+            "unfinished_recovery" -> "Việc chưa xong mà mô hình định dừng: đã chặn, bắt làm tiếp tới đạt điều kiện"
             "tool_call_as_text" -> "Mô hình lỡ viết lệnh dạng chữ: đã nhắc gọi lại đúng cách"
             "task_progress_invalid" -> "Bản ghi tiến độ chưa hợp lệ: đã bỏ qua, việc vẫn chạy tiếp"
             "conversation_intent" -> "Đang trao đổi trực tiếp"
@@ -318,6 +319,7 @@ class RunTimelineViewModel(
             }
             "network_recovery" -> "Đang làm trong môi trường phụ, chờ mạng lại"
             "foreground_unknown_recovery" -> "Đang tự phục hồi màn hình"
+            "unfinished_recovery" -> "Việc chưa xong, đang làm tiếp"
             else -> "Đang chuẩn bị"
         }
 
