@@ -522,6 +522,9 @@ class AgentLoop(
         // model gọi công cụ thật thì đếm lại từ đầu — xem chỗ reset sau khi có tool call).
         var foregroundNudges = 0
         var networkNudges = 0
+        // Câu cuối chỉ có khối đề xuất / điều kiện xong chưa đạt mà nội dung trống:
+        // chặn kết thúc, bắt làm tiếp (anh bắt lỗi 26/12/2026 việc canh Codex dừng giữa chừng).
+        var unfinishedNudges = 0
         fun facts() = ReviewFacts(acted, paymentHandedOver || recorder.outwardActs > 0, recorder.lastChangeMark?.let { !tools.readSince(it) } == true)
         media.clear()
         gapsNudged = false
@@ -732,6 +735,32 @@ class AgentLoop(
                     refreshOffer()
                     continue
                 }
+                // CẤM DỪNG GIỮA VIỆC (anh chốt 26/12/2026): model trả chỉ khối [[DE_XUAT]]
+                // (không nội dung, không gọi công cụ) hoặc điều kiện xong chưa đạt mà câu
+                // cuối gần như trống thì KHÔNG phải câu trả lời cuối — mở đủ công cụ, nhắc
+                // điều kiện còn thiếu, làm tiếp tới xong. Tối đa 3 lần liên tiếp; model gọi
+                // công cụ thật thì đếm lại. Báo cáo cuối đầy đủ vẫn được chấp nhận như cũ.
+                val strippedSuggestions = text
+                    .replace(Regex("""(?s)\[\[DE_XUAT]].*?(\[\[/DE_XUAT]]|$)"""), "")
+                    .trim()
+                val onlySuggestions = strippedSuggestions.isEmpty() && text.contains("[[DE_XUAT]]")
+                val criteriaUnmet = completion.criteria.isNotEmpty() && !completion.complete
+                if (unfinishedNudges < 3 &&
+                    (onlySuggestions || (acted && criteriaUnmet && strippedSuggestions.length < 40))) {
+                    unfinishedNudges++
+                    reducedTools = false
+                    toolsEscalated = true
+                    emit(RunEvent.State(now(), "unfinished_recovery", ""))
+                    val missing = completion.criteria.joinToString("; ")
+                    history += ctx.notice("unfinished_recovery",
+                        "Do not end the task here. Your last reply had no real content or result" +
+                            (if (missing.isNotEmpty()) " and the completion criteria are not yet met: $missing." else ".") +
+                            " Continue the same task now with your tools until the criteria are met and verified; " +
+                            "if a route is blocked, take another route or learn the needed skill and apply it. " +
+                            "Suggestions alone ([[DE_XUAT]]) are never a final answer. Do not repeat the previous message.")
+                    refreshOffer()
+                    continue
+                }
                 val before = beforeAccept(text)
                 if (before is BeforeAccept.Continue) {
                     history += ctx.notice(Feedback["before_accept_source"], before.note)
@@ -765,6 +794,7 @@ class AgentLoop(
             leakNudged = false
             foregroundNudges = 0
             networkNudges = 0
+            unfinishedNudges = 0
             acted = true
             // 回答之后又做了别的:那个回答算有了下文
             answered = null
