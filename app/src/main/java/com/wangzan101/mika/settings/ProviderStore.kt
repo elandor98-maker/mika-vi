@@ -1133,7 +1133,13 @@ class ProviderStore(
         // xoay mãi, không trải nhiều key/Gmail của cùng một nhà để lách hạn mức. Key cũ vẫn lưu,
         // chỉ chọn key điểm cao nhất (khỏe/nhanh/model xịn) làm key chính của nhà đó.
         val statuses = _keyStatuses.value[cfg.providerId].orEmpty()
-        val bestIndex = all.indices.maxByOrNull { i -> keyScore(statuses.getOrNull(i), cfg.model) } ?: -1
+        val now = System.currentTimeMillis()
+        val usable = all.indices.filter { i ->
+            val st = statuses.getOrNull(i)
+            st == null || (st.lastErrorKind != "Auth" && st.cooldownUntilMs <= now)
+        }
+        val candidates = usable.ifEmpty { all.indices.toList() }
+        val bestIndex = candidates.maxByOrNull { i -> keyScore(statuses.getOrNull(i), cfg.model) } ?: -1
         return listOf(
             buildMetered(cfg, role, session, keyOverride = all.getOrNull(bestIndex)) to
                 ServingLink(cfg.providerId, providerName, if (bestIndex < 0) 0 else bestIndex + 1, all.size, cfg.model),

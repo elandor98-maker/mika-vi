@@ -411,7 +411,7 @@ class FailoverChatModel(
         /** Nhịp chó canh key ì kiểm tra hoạt động. */
         const val WATCH_POLL_MS = 250L
         /** Trượt trọn bấy nhiêu vòng liên tiếp (lỗi tạm thời) thì dựng lại chuỗi từ cấu hình mới nhất. */
-        const val MAX_FAILED_PASSES_BEFORE_REBUILD = 3
+        const val MAX_FAILED_PASSES_BEFORE_REBUILD = 1
     }
 }
 
