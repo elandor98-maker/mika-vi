@@ -1284,12 +1284,9 @@ class ProviderStore(
         val source = UsageSource(cfg.providerId, p?.name ?: cfg.name, cfg.model, UsagePurpose.of(role))
         val listed = listedOf(cfg)
         val settings = p?.contextSettings?.get(cfg.model)
-        val windowTokens = settings?.windowTokens ?: cfg.capabilities.contextTokens
-        val configured = cfg.copy(capabilities = cfg.capabilities.copy(
-            contextTokens = windowTokens,
-            // Việc thường không gửi hàng trăm nghìn token mỗi lượt: nén checkpoint tự động ở 64K,
-            // trừ khi anh đã đặt ngưỡng riêng cho model này.
-            compactionTriggerTokens = settings?.triggerTokens ?: minOf(windowTokens, 65_536),
+        val configured = if (settings == null) cfg else cfg.copy(capabilities = cfg.capabilities.copy(
+            contextTokens = settings.windowTokens ?: cfg.capabilities.contextTokens,
+            compactionTriggerTokens = settings.triggerTokens,
         ))
         return modelFactory(configured, keyOverride ?: apiKey(cfg.id), listed?.endpoint, ClientSetup(
             headers(p?.sessionHeader, session, cfg.baseUrl),

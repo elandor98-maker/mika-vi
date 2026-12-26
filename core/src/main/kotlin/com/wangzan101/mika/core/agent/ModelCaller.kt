@@ -45,7 +45,7 @@ internal class ModelCaller(
     private val compressors = java.util.IdentityHashMap<ChatModel, ContextCompressor>()
     private fun compressorFor(m: ChatModel) =
         compressors.getOrPut(m) { ContextCompressor(tools.index, structured = flags.structuredCompaction,
-            diffScreens = tools.inlineScreen, triggerOverride = m.capabilities.compactionTriggerTokens) }
+            diffScreens = tools.inlineScreen, triggerOverride = m.capabilities.compactionTriggerTokens ?: FAST_COMPACTION_TRIGGER_TOKENS) }
     private val compactions = java.util.IdentityHashMap<ChatModel, CompactionState>()
     /** 本任务里已为重试等过的时间(对着 [RetryPolicy.taskWaitBudgetMs])。 */
     private var taskRetryWaitMs = 0L
@@ -239,6 +239,8 @@ internal class ModelCaller(
     }
 
     companion object {
+        /** Việc thường nén checkpoint ở 64K token, không gửi hàng trăm nghìn token mỗi lượt chỉ vì cửa sổ model lớn. */
+        const val FAST_COMPACTION_TRIGGER_TOKENS = 65_536
         /** Chờ thử lại từ mức này trở lên mới báo ra giao diện (chờ ngắn hơn thì chớp mắt là qua, báo chỉ thêm rối). */
         const val RETRY_WAIT_NOTE_MIN_MS = 4_000L
 
