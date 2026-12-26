@@ -30,6 +30,8 @@ class TaskGate(
     private val unlockFailureMessage: () -> String = { tr(R.string.trigger_unlock_failed) },
     /** Helper chết: tự dựng lại/nối lại, không chờ anh bấm Tiếp tục. */
     private val repairShell: suspend () -> Unit = {},
+    /** Tắt/khóa màn chính vẫn chạy ẩn trên màn ảo/web/sandbox như Muse; chỉ việc bị kéo ra màn chính mới dừng. */
+    private val canRunWhileLocked: () -> Boolean = { true },
     private val moveBack: suspend (Int) -> Boolean,
 ) {
     private val movedAway = MutableStateFlow(false)
@@ -103,7 +105,7 @@ class TaskGate(
                         movedTaskId = -1
                     }
                 }
-                locked.value -> {
+                locked.value && !canRunWhileLocked() -> {
                     setWaiting(TaskState.Held(LOCKED))
                     if (unattendedUnlock == null) {
                         locked.first { !it }

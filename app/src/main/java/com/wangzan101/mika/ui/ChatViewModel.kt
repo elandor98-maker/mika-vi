@@ -117,7 +117,7 @@ data class StepAction(val label: String, val target: String?, val effect: String
  * 执行过程里的一行,来自实际做过的事(运行事件里的活动):[title] 是做了什么(读取类合并成「看了微信的聊天列表」),
  * [reason] 是模型给那一步写的用意(没写时为空),[subtitle] 是没成功时的说明,平时为空。
  */
-data class StepRow(val step: Int, val title: String, val subtitle: String, val state: StepState, val reason: String = "") {
+data class StepRow(val step: Int, val title: String, val subtitle: String, val state: StepState, val reason: String = "", val lastAtMs: Long = 0L) {
     /** 这一步在界面上的说法:模型自己的话,没有时用工具的说法。 */
     val text: String get() = reason.ifEmpty { title }
 }
@@ -1958,11 +1958,11 @@ class ChatViewModel(
                         else a.title?.takeIf(String::isNotBlank)?.let { tr(R.string.step_viewed_part, where, it) } ?: tr(R.string.step_viewed, where)
                     val subtitle = if (a.failed) tr(R.string.step_failed) else ""
                     val last = out.lastOrNull()
-                    if (last?.title != text || last.subtitle != subtitle) out += StepRow(a.step, text, subtitle, StepState.Ok)
+                    if (last?.title != text || last.subtitle != subtitle) out += StepRow(a.step, text, subtitle, StepState.Ok, lastAtMs = a.atMs)
                 } else {
                     val reason = if (said.add(a.step)) ex.notes[a.step].orEmpty() else ""
                     val title = listOfNotNull(toolLabel(a.label), where).joinToString(" · ")
-                    out += StepRow(a.step, title, if (a.failed) tr(R.string.step_failed) else "", StepState.Ok, reason)
+                    out += StepRow(a.step, title, if (a.failed) tr(R.string.step_failed) else "", StepState.Ok, reason, a.atMs)
                 }
             }
             if (out.isEmpty()) return out

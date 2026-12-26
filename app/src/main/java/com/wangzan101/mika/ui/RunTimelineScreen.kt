@@ -248,6 +248,9 @@ private fun TimelineRow(s: TimelineStep, first: Boolean, last: Boolean, vm: RunT
                 }
             }
             Text(RunTimelineViewModel.timingLabel(s.timing), Modifier.padding(top = 2.dp), style = MikaType.Hint, color = c.ink3)
+            RunTimelineViewModel.stuckLabel(s)?.let {
+                Text(it, Modifier.padding(top = 2.dp), style = MikaType.Caption, color = c.warn, fontWeight = FontWeight.SemiBold)
+            }
             s.phase?.takeIf { it.isNotBlank() }?.let {
                 Text(it, Modifier.padding(top = 2.dp), style = MikaType.Caption, color = c.accent, fontWeight = FontWeight.SemiBold)
             }

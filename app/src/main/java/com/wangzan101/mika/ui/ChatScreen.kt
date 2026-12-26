@@ -1078,8 +1078,11 @@ private fun StepLine(steps: List<StepRow>, actions: Map<Int, List<StepAction>>, 
             }
             val open = expanded[key] == true
             val detail = actions[row.step].orEmpty()
+            val stuckMs = if (live && isLast && row.lastAtMs > 0L) rememberElapsed(row.lastAtMs) ?: 0L else 0L
+            val subtitle = listOf(row.subtitle, if (stuckMs >= 5_000L) "Kẹt ở bước này ${ChatCopy.elapsedLabel(stuckMs).removePrefix("Đã chạy ")} · nghẽn tự đổi đường" else "")
+                .filter { it.isNotBlank() }.joinToString(" · ")
             StepItem(
-                row.text, row.subtitle, dot, current = dot == Dot.Current || dot == Dot.Paused,
+                row.text, subtitle, dot, current = dot == Dot.Current || dot == Dot.Paused,
                 actions = detail, open = open,
                 // 有具体动作才点得开:点开看这一步实际做了什么、对什么、结果如何
                 onClick = if (detail.isEmpty()) null else ({ expanded[key] = !open }),

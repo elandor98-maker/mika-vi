@@ -62,6 +62,9 @@ data class TimelineStep(
     val phase: String? = null,
     /** Model that carried this step. */
     val model: String? = null,
+    /** Mốc sự kiện cuối của bước; bước đang chạy lấy now-last để hiện giờ kẹt từng bước. */
+    val lastEventAtMs: Long = 0L,
+    val stuckMs: Long = 0L,
 )
 
 data class TimelineHeader(
@@ -160,12 +163,13 @@ class RunTimelineViewModel(
             return if (models.isEmpty()) "" else "Model gánh việc này: " + models.joinToString(" → ")
         }
 
-        internal fun steps(events: List<RunEvent>, toolLabel: (String) -> String = { it }, running: Boolean = false): List<TimelineStep> {
+        internal fun steps(events: List<RunEvent>, toolLabel: (String) -> String = { it }, running: Boolean = false, nowMs: Long = System.currentTimeMillis()): List<TimelineStep> {
             val rows = LinkedHashMap<Int, TimelineStep>()
             val modelTimes = mutableMapOf<Int, Long>()
             val retryTimes = mutableMapOf<Int, Long>()
             val toolTimes = mutableMapOf<Int, MutableList<RunEvent.ToolResult>>()
             var current: Int? = null
+            val lastEventAt = mutableMapOf<Int, Long>()
             fun at(step: Int) = rows.getOrPut(step) { TimelineStep(step, "", null, null, null, emptyList(), null) }.also { current = step }
             fun tag(t: Tag) { current?.let { s -> rows[s] = rows.getValue(s).let { it.copy(tags = it.tags + t) } } }
             fun note(text: String, phase: String? = null, paused: Boolean = false) {
@@ -173,7 +177,16 @@ class RunTimelineViewModel(
                 rows[row.step] = row.copy(notes = row.notes + text, phase = phase ?: row.phase,
                     state = if (paused) TimelineStepState.Paused else row.state)
             }
-            for (e in events) when (e) {
+            for (e in events) {
+                val eventStep = when (e) {
+                    is RunEvent.ModelReply -> e.step
+                    is RunEvent.ToolResult -> e.step
+                    is RunEvent.Media -> e.step
+                    is RunEvent.Activity -> e.step
+                    else -> current
+                }
+                if (eventStep != null) lastEventAt[eventStep] = maxOf(lastEventAt[eventStep] ?: 0L, e.atMs)
+                when (e) {
                 // 改派掉的轻量模型回复没执行,不进步骤;调用次数照算
                 is RunEvent.ModelReply -> {
                     val elapsed = e.latencyMs.coerceAtLeast(0) + e.retryWaitMs.coerceAtLeast(0)
@@ -231,6 +244,7 @@ class RunTimelineViewModel(
                 is RunEvent.Compressed -> Unit
                 is RunEvent.TaskEnded -> Unit // câu trả lời đã ở trong chat
                 else -> Unit
+                }
             }
             if (running && rows.isEmpty()) at(1).let { rows[1] = it.copy(phase = tr(R.string.timeline_phase_waiting_model), notes = listOf(tr(R.string.timeline_note_waiting_model))) }
             val lastStep = rows.keys.maxOrNull()
@@ -251,6 +265,8 @@ class RunTimelineViewModel(
                     },
                     phase = if (running && row.step == lastStep && row.phase == null) tr(R.string.timeline_phase_waiting_model) else row.phase,
                     timing = StepTiming(modelTimes[row.step], measured.takeIf { it > 0 }, retryTimes[row.step] ?: 0),
+                    lastEventAtMs = lastEventAt[row.step] ?: 0L,
+                    stuckMs = if (running && row.step == lastStep) (nowMs - (lastEventAt[row.step] ?: nowMs)).coerceAtLeast(0L) else 0L,
                 )
             }
         }
@@ -260,6 +276,9 @@ class RunTimelineViewModel(
             val base = "Mất khoảng " + shortDuration(total)
             return if (t.retryMs > 0) base + " (gồm thử lại " + shortDuration(t.retryMs) + ")" else base
         }
+
+        internal fun stuckLabel(step: TimelineStep): String? =
+            if (step.stuckMs >= 5_000L) "Đang kẹt ở bước này " + shortDuration(step.stuckMs) + " · nghẽn là tự đổi đường" else null
 
 
         // ===== Hiển thị full tiếng Việt (anh chốt 25/12/2026): không đổ JSON/tiếng Anh/tiếng Trung thô =====

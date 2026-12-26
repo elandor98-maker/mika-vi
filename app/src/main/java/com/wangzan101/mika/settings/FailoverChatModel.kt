@@ -399,10 +399,10 @@ class FailoverChatModel(
     }
 
     companion object {
-        /** Chờ chữ/hồi âm đầu tiên tối đa 180 giây: suy luận mức tối đa nghĩ lâu là bình thường, không cắt oan. */
-        const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 90_000L
-        /** Đã có chữ rồi mà im lặng quá 30 giây thì coi là đứt truyền, xoay key ngay (anh chốt 20:29: không chờ 1 phút). Chưa có chữ đầu vẫn chờ 180 giây vì suy luận max nghĩ lâu là bình thường, cắt sớm giết oan. */
-        const val DEFAULT_STREAM_IDLE_TIMEOUT_MS = 30_000L
+        /** Nghẽn 35 giây chưa có hồi âm là đổi nhà/key ngay, không ngồi chờ một đường ì. */
+        const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 35_000L
+        /** Đã có chữ rồi im lặng 12 giây là đứt truyền, đổi đường ngay. */
+        const val DEFAULT_STREAM_IDLE_TIMEOUT_MS = 12_000L
         /** Mỗi lần chờ khi vòng lại: 0,5–5 giây, xoay key ngay, hết key vòng tiếp. */
         const val MIN_WAIT_MS = 500L
         const val MAX_WAIT_MS = MAX_KEY_COOLDOWN_MS
