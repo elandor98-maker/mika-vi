@@ -62,4 +62,5 @@
     <string name="tool_tap">Chạm</string>
     <string name="tool_type">Nhập văn bản</string>
     <string name="tool_clear">Xóa nội dung trường</string>
+    <string name="tool_check_result">Kiểm kết quả</string>
 </resources>
