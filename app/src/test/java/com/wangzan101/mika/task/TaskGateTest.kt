@@ -199,25 +199,23 @@ class TaskGateTest {
     }
 
     @Test
-    fun helperLossPausesUntilBackAndUserContinues() = runTest {
+    fun helperLossRepairsAndResumesByItself() = runTest {
         shellUp.value = false
+        var repairs = 0
+        val repairing = TaskGate(locked, shellUp, repairShell = {
+            repairs++
+            if (repairs == 2) shellUp.value = true
+        }) { true }
         var passed = false
-        launch { gate.pass { reported += it }; passed = true }
+        launch { repairing.pass { reported += it }; passed = true }
         runCurrent()
         assertEquals(TaskState.Held(TaskGate.paused(TaskGate.SHELL_DOWN)), reported.last())
-
-        gate.resume() // 助手还没恢复:继续无效
-        runCurrent()
         assertFalse(passed)
-
-        shellUp.value = true
-        runCurrent()
-        assertFalse(passed) // 恢复了也要等用户点继续
-        gate.resume()
-        runCurrent()
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(2, repairs)
         assertTrue(passed)
+        assertEquals(null, reported.last())
     }
-
     @Test
     fun movedAwayMeansOnMainAndNotOnAgentDisplay() {
         assertTrue(DeviceStateWatcher.isMovedAway(agentTop = 5, mainTop = 7, taskId = 7))

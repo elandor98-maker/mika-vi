@@ -222,6 +222,23 @@ class TaskService : Service() {
         // Phòng AI 3.12: run chờ cooldown key không chiếm slot — chuỗi mô hình báo qua
         // ProviderStore.onChainWaiting (sessionId của hội thoại), ở đây nhả slot + promote.
         ProviderStore.get(this).onChainWaiting = { sessionId, waiting -> onChainWaiting(sessionId, waiting) }
+        ProviderStore.get(this).onEliteReplenishmentNeeded = { reason ->
+            val prefs = getSharedPreferences("provider_replenishment", MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            if (now - prefs.getLong("last_started_at", 0L) >= 6 * 60 * 60 * 1000L) {
+                prefs.edit().putLong("last_started_at", now).apply()
+                start(
+                    this,
+                    "Cơ chế tự bổ sung nhà xịn: $reason. Tự tìm nhà DeepSeek V4/Astra 6.2+ hoặc Claude mạnh thật, " +
+                        "free cấp lại ngày/tuần/tháng, chưa gắn trong Phòng AI; mỗi nhà đúng một key hợp lệ, " +
+                        "không gom nhiều Gmail/key cùng một nhà để lách hạn mức, không nạp tiền/thẻ/SMS, không tự bịa mật khẩu. " +
+                        "Đăng nhập hợp lệ bằng tài khoản đã có trên máy nếu nhà cho phép, lấy một key, gắn vào chính Phòng AI, " +
+                        "kiểm rep và gọi công cụ thật, rồi gọi check_result chấm bằng chứng trước khi báo xong. " +
+                        "Nhà yếu/lỏ/dùng một lần để cuối hàng hoặc bỏ; không dừng việc chính đang chạy.",
+                    "provider-replenishment",
+                )
+            }
+        }
         // 留着的那一页变了:通知跟着换;关掉了而没有任务时退出前台、停掉服务
         // 只跟「留着 → 换了 / 关了」:开头那个「没有」不算,免得和正在开始的任务抢着停服务
         scope.launch {

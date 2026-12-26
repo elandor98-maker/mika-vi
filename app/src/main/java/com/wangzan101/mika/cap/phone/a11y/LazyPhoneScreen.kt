@@ -43,6 +43,9 @@ class LazyPhoneScreen(
     /** 本任务用过手机(已接上)。 */
     val acquired: Boolean get() = port != null
 
+    /** Helper/display cũ đã chết: bỏ port cũ để lần dùng kế tiếp nối lại màn ảo mới. */
+    fun invalidate() { port = null }
+
     private suspend fun built(): ScreenPort? = lock.withLock {
         port ?: try {
             acquire().also { port = it }

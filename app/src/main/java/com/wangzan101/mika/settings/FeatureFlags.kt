@@ -73,7 +73,13 @@ class FeatureFlags(private val prefs: SharedPreferences) {
     }
 
     /** 在 App 里操作的节奏:快、标准(默认)、像人(见 [OperatingPace])。 */
-    fun operatingPace(): OperatingPace = OperatingPace.parse(prefs.getString(OPERATING_PACE, null)) ?: OperatingPace.DEFAULT
+    fun operatingPace(): OperatingPace {
+        if (!prefs.getBoolean(FAST_PACE_APPLIED, false)) {
+            prefs.edit().putBoolean(FAST_PACE_APPLIED, true).putString(OPERATING_PACE, OperatingPace.FAST.name).commit()
+            return OperatingPace.FAST
+        }
+        return OperatingPace.parse(prefs.getString(OPERATING_PACE, null)) ?: OperatingPace.FAST
+    }
 
     fun setOperatingPace(pace: OperatingPace) {
         prefs.edit().putString(OPERATING_PACE, pace.name).commit()
@@ -195,6 +201,8 @@ class FeatureFlags(private val prefs: SharedPreferences) {
             "speed_defaults_applied_v4" to { f -> f.copy(lightSteps = true) },
             // Phòng AI: một phiên đang chạy không được khóa anh ở phiên đó; việc nền chạy tiếp, anh chuyển phiên khác ngay.
             "speed_defaults_applied_v5" to { f -> f.copy(parallelTasks = true) },
+            // 3.44: thao tác nhanh, mở thẳng app/link thay vòng khám phá chậm.
+            "speed_defaults_applied_v6" to { f -> f.copy(deepLinks = true, inlineScreen = true, batchSteps = true) },
         )
         private const val PARALLEL_MAX = "parallel_max"
         private const val TASK_STEP_LIMIT = "task_step_limit"
@@ -202,6 +210,7 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val KEEP_SCREEN_ON = "keep_screen_on"
         private const val MUTE_TARGET = "mute_target"
         private const val OPERATING_PACE = "operating_pace"
+        private const val FAST_PACE_APPLIED = "fast_pace_applied_344"
         private const val SELF_CONFIG = "self_config"
         private const val THEME_MODE = "theme_mode"
         private const val CAPSULE_MODE = "capsule_mode"

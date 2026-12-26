@@ -571,6 +571,8 @@ class TaskRun(
             val pace = env.evalHooks.operatingPace ?: FeatureFlags.get(service).operatingPace()
             // 助手是否连着;没接上手机之前当作连着(网页、沙箱的步骤不看它)
             val shellUp = MutableStateFlow(true)
+            lateinit var phoneScreenRef: LazyPhoneScreen
+            var shellCollectorStarted = false
             val states = DeviceStateWatcher(service) { id -> phone?.shell?.topTaskId(id) ?: -1 }.also { watcher = it }
 
             /** 接上手机:连内置助手、等无障碍、备好(到第一次 launch_app 才建的)虚拟屏;缺一样就报 phone_unavailable。 */
@@ -601,14 +603,28 @@ class TaskRun(
                 val a11y = AccessibilityRepair.awaitService(ScreenAccessibility.instance, phoneServices.recovery.accessibilityRepair.phase, A11Y_WAIT_MS)
                     ?: throw PhoneUnavailable(StatusCopy.accessibilityUnavailable(phoneServices.recovery.accessibility.value.enabled))
                 recovery.beginRun(shell, key)
-                // 只有用过手机的任务才跟着 shell 的死活:shell 没了,虚拟屏和上面的 App 一起没了
+                shellDied = false
+                shellUp.value = true
+                // Helper chết giữa việc KHÔNG hủy nhiệm vụ: bỏ màn/port cũ, gate tự dựng helper
+                // rồi nối tiếp đúng việc. Đây là lỗi 14:46 26/12 làm việc dài Chưa hoàn thành.
+                shellDeath?.let { old -> runCatching { shellBinder?.unlinkToDeath(old, 0) } }
                 shellDeath = IBinder.DeathRecipient {
                     shellDied = true
-                    val running = loop
-                    if (running != null) running.cancel() else job?.cancel()
+                    shellUp.value = false
+                    phone = null
+                    _displayId.value = -1
+                    if (::phoneScreenRef.isInitialized) phoneScreenRef.invalidate()
+                    runCatching { phoneServices.sharedShell.reconnect() }
+                    runCatching { phoneServices.shellManager.need() }
                 }.also { shell.asBinder().linkToDeath(it, 0) }
                 shellBinder = shell.asBinder()
-                side.launch { conn.shell.map { it != null }.collect { shellUp.value = it } }
+                if (!shellCollectorStarted) {
+                    shellCollectorStarted = true
+                    side.launch { conn.shell.map { it != null }.collect { up ->
+                        shellUp.value = up
+                        if (up) shellDied = false
+                    } }
+                }
                 val agentDisplay = LazyAgentDisplay(metrics.widthPixels, metrics.heightPixels) {
                     suspend fun create() = resources.acquire(Dispatchers.IO, AgentDisplay::release) { AgentDisplay(shell, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, service.getSystemService(DisplayManager::class.java)) }
                     try {
@@ -665,7 +681,7 @@ class TaskRun(
                     phoneServices.hub.shell.value?.let { s ->
                         withContext(Dispatchers.IO) { runCatching { AppCopyReader.read(s, launchableApps(service.packageManager, service.packageName)) }.getOrNull() }
                     }.orEmpty()
-                }) { connectPhone() }
+                }) { connectPhone() }.also { phoneScreenRef = it }
             val accessedPhone = com.wangzan101.mika.core.uistate.AppAccessScreenPort(
                 phoneScreen, appAccess,
                 packages = { phone?.screen?.accessPackages().orEmpty() },
@@ -702,6 +718,17 @@ class TaskRun(
                 },
                 unlockFailureMessage = {
                     tr(if (provenance.origin == RunOrigin.Channel) R.string.wechat_unlock_failed else R.string.trigger_unlock_failed)
+                },
+                repairShell = {
+                    phoneScreenRef.invalidate()
+                    phone = null
+                    _displayId.value = -1
+                    runCatching { phoneServices.sharedShell.reconnect() }
+                    runCatching { phoneServices.shellManager.need() }
+                    val reason = (phoneServices.shellControl.status.value as? BuiltinShellStatus.Failed)?.reason
+                    if (reason == BuiltinShellFailure.AuthorizationRevoked ||
+                        reason == BuiltinShellFailure.KeyUnreadable
+                    ) runCatching { phoneServices.pairing.begin() }
                 },
             ) { movedTaskId ->
                 // 认被挪走时记下的任务编号;没记下才退回此刻的前台目标

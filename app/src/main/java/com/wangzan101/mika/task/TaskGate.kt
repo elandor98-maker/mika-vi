@@ -12,7 +12,7 @@ import kotlinx.coroutines.delay
 
 /**
  * AgentLoop 在每个会改动屏幕的工具之前调用 [pass]。按先后检查:
- * 1. 手机操作助手不可用 → 暂停,等它恢复且用户点「继续」;
+ * 1. Helper mất kết nối → tự sửa/nối lại rồi tự làm tiếp, không chờ bấm Tiếp tục;
  * 2. 任务被挪到主屏(用户在主屏打开了这个 App)→ 暂停,用户点「继续」后才把它挪回虚拟屏;
  *    Mika 不自己判断用户是否用完,避免在用户眼前把 App 抽走;
  * 3. 屏幕熄灭或锁屏 → 定时任务及另行授权的微信任务尝试唤醒/解锁，其他任务等待解锁；亮屏并解锁后自动继续。
@@ -28,6 +28,8 @@ class TaskGate(
     /** 无人值守任务遇到锁屏时调用;返回解锁状态,返回前必须按系统状态刷新 [locked]。 */
     private val unattendedUnlock: (suspend () -> String)? = null,
     private val unlockFailureMessage: () -> String = { tr(R.string.trigger_unlock_failed) },
+    /** Helper chết: tự dựng lại/nối lại, không chờ anh bấm Tiếp tục. */
+    private val repairShell: suspend () -> Unit = {},
     private val moveBack: suspend (Int) -> Boolean,
 ) {
     private val movedAway = MutableStateFlow(false)
@@ -82,7 +84,11 @@ class TaskGate(
                     userOnPage.first { !it }
                 }
                 onPhone && !shellAvailable.value -> {
-                    pauseUntilResume(SHELL_DOWN, setWaiting)
+                    setWaiting(TaskState.Held(paused(SHELL_DOWN)))
+                    while (!shellAvailable.value) {
+                        runCatching { repairShell() }
+                        if (!shellAvailable.value) delay(2_000)
+                    }
                 }
                 onPhone && movedAway.value -> {
                     pauseUntilResume(MOVED_AWAY, setWaiting, seen = resumesAtMove)

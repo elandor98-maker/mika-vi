@@ -387,6 +387,23 @@ class ProviderStore(
      */
     @Volatile var onChainWaiting: ((sessionId: String, waiting: Boolean) -> Unit)? = null
 
+    /** Gần hết token xịn/chuỗi elite còn ít nhà sống: TaskService tự mở việc tìm+gắn nhà xịn hợp lệ. */
+    @Volatile var onEliteReplenishmentNeeded: ((String) -> Unit)? = null
+    @Volatile private var lastReplenishmentAtMs = 0L
+
+    internal fun maybeRequestEliteReplenishment(reason: String, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastReplenishmentAtMs < 6 * 60 * 60 * 1000L) return
+        val healthyEliteProviders = _providers.value.count { p ->
+            val cfg = _configs.value.firstOrNull { it.providerId == p.id } ?: poolConfigFor(p)
+            cfg != null && isEliteMainModel(cfg.model) && providerKeys(p.id).any { it.isNotBlank() } &&
+                (_keyStatuses.value[p.id]?.firstOrNull()?.cooldownUntilMs ?: 0L) <= now
+        }
+        if (!force && healthyEliteProviders > 2) return
+        lastReplenishmentAtMs = now
+        onEliteReplenishmentNeeded?.invoke("$reason; nhà elite còn sống=$healthyEliteProviders")
+    }
+
     private val _checkingKeys = MutableStateFlow(false)
     /** Đang kiểm tra trước toàn bộ key hay không (v3.5): nút «Kiểm tra tất cả key» trong Cài đặt đọc ở đây. */
     val checkingKeys: StateFlow<Boolean> = _checkingKeys.asStateFlow()
@@ -554,6 +571,9 @@ class ProviderStore(
         updateKeyStatus(link.providerId, link.keyIndex) {
             it.copy(lastErrorKind = keyErrorKind(error), lastErrorAtMs = now, cooldownUntilMs = cooldownUntilMs, failCount = it.failCount + 1)
         }
+        if (error is ModelError.QuotaExceeded || error is ModelError.DailyBudgetExceeded ||
+            error is ModelError.RateLimited || error is ModelError.Auth
+        ) maybeRequestEliteReplenishment("${link.providerName} ${keyErrorKind(error)}")
     }
 
     /** Chuỗi dự phòng của mô hình chính vừa chuyển key vì hết lượt / key chết: phát câu thông báo cho màn hình trò chuyện. */
@@ -1063,18 +1083,15 @@ class ProviderStore(
             return listOf(buildMetered(cfg, role, session) to ServingLink(cfg.providerId, providerName, 1, 1, cfg.model))
         }
         val all = providerKeys(cfg.providerId).filter { it.isNotBlank() }
-        if (all.size <= 1) {
-            // Key truyền thẳng (thay vì để [buildMetered] tự tra [apiKey] theo id cấu hình): cấu hình
-            // tổng hợp tạm của chuỗi pool (xem [poolConfigFor]) không nằm trong _configs nên tra theo
-            // id không ra; key lấy từ danh sách đã lưu là cùng một key, hành vi với cấu hình thật không đổi.
-            return listOf(
-                buildMetered(cfg, role, session, keyOverride = all.firstOrNull()) to
-                    ServingLink(cfg.providerId, providerName, if (all.isEmpty()) 0 else 1, all.size, cfg.model),
-            )
-        }
-        return all.mapIndexed { i, key ->
-            buildMetered(cfg, role, session, keyOverride = key) to ServingLink(cfg.providerId, providerName, i + 1, all.size, cfg.model)
-        }
+        // Chuẩn anh 26/12/2026: mỗi nhà đúng MỘT key hợp lệ trong chuỗi xoay; nhiều nhà khác nhau
+        // xoay mãi, không trải nhiều key/Gmail của cùng một nhà để lách hạn mức. Key cũ vẫn lưu,
+        // chỉ chọn key điểm cao nhất (khỏe/nhanh/model xịn) làm key chính của nhà đó.
+        val statuses = _keyStatuses.value[cfg.providerId].orEmpty()
+        val bestIndex = all.indices.maxByOrNull { i -> keyScore(statuses.getOrNull(i), cfg.model) } ?: -1
+        return listOf(
+            buildMetered(cfg, role, session, keyOverride = all.getOrNull(bestIndex)) to
+                ServingLink(cfg.providerId, providerName, if (bestIndex < 0) 0 else bestIndex + 1, all.size, cfg.model),
+        )
     }
 
     /**
@@ -1178,6 +1195,7 @@ class ProviderStore(
         val p = provider(source.providerId) ?: return
         val limit = p.dailyTokenBudget ?: return
         val used = dailyUsage(source.providerId)
+        if (used * 100 >= limit * 80) maybeRequestEliteReplenishment("${p.name} đã dùng $used/$limit token ngày", force = used >= limit)
         if (used >= limit) throw ModelError.DailyBudgetExceeded(p.name, limit, used)
     }
 
