@@ -88,7 +88,7 @@ class SeedPackTest {
         // Cờ mất nhưng dữ liệu còn: nhận ra theo nội dung/tên, không ghi trùng.
         assertTrue(SeedPack.seedIfNeeded(store, skills, flag, now))
         assertEquals(23, store.items.value.size)
-        assertEquals(3, skills.list().size)
+        assertEquals(5, skills.list().size)
         assertFalse(store.items.value.map { it.content }.toSet().size != 23)
     }
 }

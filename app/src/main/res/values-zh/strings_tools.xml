@@ -63,4 +63,5 @@
     <string name="tool_type">输入文字</string>
     <string name="tool_clear">清空输入框</string>
     <string name="tool_check_result">核查结果</string>
+    <string name="tool_set_torch">开关手电筒</string>
 </resources>

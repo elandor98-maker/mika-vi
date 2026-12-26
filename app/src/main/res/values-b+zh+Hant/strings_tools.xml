@@ -62,4 +62,6 @@
     <string name="tool_tap">點選</string>
     <string name="tool_type">輸入文字</string>
     <string name="tool_clear">清空輸入框</string>
+    <string name="tool_check_result">核查結果</string>
+    <string name="tool_set_torch">開關手電筒</string>
 </resources>

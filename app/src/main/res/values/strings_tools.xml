@@ -63,4 +63,5 @@
     <string name="tool_type">Type text</string>
     <string name="tool_clear">Clear field</string>
     <string name="tool_check_result">Check result</string>
+    <string name="tool_set_torch">Flashlight on/off</string>
 </resources>
