@@ -33,6 +33,7 @@ import com.wangzan101.mika.core.memory.MemoryContext
 import com.wangzan101.mika.core.memory.ProfileContext
 import com.wangzan101.mika.core.memory.ProfileEntry
 import com.wangzan101.mika.core.memory.MemoryStore
+import com.wangzan101.mika.core.general.CodeMode
 import com.wangzan101.mika.core.knowledge.toolsNote
 import com.wangzan101.mika.core.model.ChatModel
 import com.wangzan101.mika.core.model.Message
@@ -494,8 +495,13 @@ class AgentLoop(
         // Chế độ rút gọn (v3.3): lọc ở đúng điểm này — điểm duy nhất gom schema cho một vòng chạy —
         // để cả schema lẫn đoạn prompt của điện thoại/sandbox/root đều không được phát.
         fun refreshOffer() {
-            val offer = tools.offeredNow(listOfNotNull(batchSpec)).filter(::keep)
+            val rawOffer = tools.offeredNow(listOfNotNull(batchSpec)).filter(::keep)
                 .filter { spec -> !reducedTools || tools.index[spec.name]?.capability !in QuickChat.REDUCED_OUT_CAPABILITIES }
+            // Cloudflare Code Mode: chỉ phát schema liên quan việc + search/execute, đo token tiết kiệm.
+            val filtered = CodeMode.filter(task, rawOffer)
+            val offer = filtered.specs
+            if (filtered.savedEstTokens > 0) emit(RunEvent.State(now(), "code_mode_filter",
+                "tools ${rawOffer.size}->${offer.size} schemaChars ${filtered.beforeChars}->${filtered.afterChars} savedEstTokens=${filtered.savedEstTokens}"))
             if (offer == specs) return
             specs = offer
             caller.systemPrompt = SystemPrompt.assemble(basePrompt, tools.promptSections(specs))
@@ -824,7 +830,16 @@ class AgentLoop(
             // 回答之后又做了别的:那个回答算有了下文
             answered = null
 
-            val first = calls.first()
+            // Code Mode execute: bóc execute_tool thành tool thật, chạy qua cùng guard/gate/xác nhận.
+            val first = calls.first().let { raw ->
+                if (raw.name != CodeMode.EXECUTE_TOOL) raw else {
+                    val outer = parseArgs(raw.argsJson)
+                    val innerName = (outer["tool"] as? JsonPrimitive)?.contentOrNull
+                    val innerArgs = outer["arguments"] as? JsonObject ?: JsonObject(emptyMap())
+                    if (innerName.isNullOrBlank() || innerName == CodeMode.EXECUTE_TOOL) raw
+                    else Part.ToolCall(raw.id, innerName, innerArgs.toString())
+                }
+            }
             trace?.toolStarted(step, first.name, first.id, now())
             val skipped = calls.drop(1).map {
                 Part.ToolResult(it.id, buildJsonObject {
