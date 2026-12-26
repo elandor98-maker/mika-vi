@@ -34,6 +34,7 @@ import com.wangzan101.mika.core.memory.ProfileContext
 import com.wangzan101.mika.core.memory.ProfileEntry
 import com.wangzan101.mika.core.memory.MemoryStore
 import com.wangzan101.mika.core.general.CodeMode
+import com.wangzan101.mika.core.general.LogSummary
 import com.wangzan101.mika.core.knowledge.toolsNote
 import com.wangzan101.mika.core.model.ChatModel
 import com.wangzan101.mika.core.model.Message
@@ -901,8 +902,10 @@ class AgentLoop(
                     val e = exec
                     val a = stuckAdvice(verdicts, StuckAdvice.typedText(verb, args, e.content))
                     advice = a
-                    val content = if (verdicts.isEmpty() && advice == null) e.content
-                    else JsonObject(e.content +
+                    // Lọc log dài ~200 token vào ngữ cảnh; raw đầy đủ recorder đã ghi run record/file.
+                    val summarized = LogSummary.summarize(e.content)
+                    val content = if (verdicts.isEmpty() && advice == null) summarized
+                    else JsonObject(summarized +
                         (if (verdicts.isEmpty()) emptyMap() else mapOf("guard" to JsonArray(verdicts.map { it.toJson() }))) +
                         (advice?.let { mapOf("advice" to JsonPrimitive(it)) } ?: emptyMap()))
                     val isError = (e.content["ok"] as? JsonPrimitive)?.booleanOrNull == false
