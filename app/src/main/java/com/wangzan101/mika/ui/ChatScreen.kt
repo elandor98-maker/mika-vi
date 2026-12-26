@@ -457,6 +457,9 @@ fun ChatScreen(
                     style = MikaType.Caption, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
+            // Đồng hồ nhiệm vụ (anh chốt 26/12/2026): dòng rõ ngay đầu màn hình, nhảy từng giây,
+            // để anh biết đang làm thật và đã tốn bao nhiêu giờ/phút — không giấu ở góc khối việc.
+            last?.takeIf { it.status.isActive() }?.let { ex -> RunningClockLine(ex) }
             // Thông báo chuyển key giữa lượt (hết lượt / key chết): hãng + số key ở cả hai vế.
             failoverNotice?.let { note ->
                 Text(
@@ -985,7 +988,7 @@ private fun WorkBlock(ex: Exchange, reduceMotion: Boolean, backgroundNote: Boole
                 ChatCopy.progressLine(ex), Modifier.weight(1f), style = NowText, color = c.ink,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            if (elapsed != null) Text(ChatCopy.clock(elapsed), style = ClockText, color = c.ink3)
+            if (elapsed != null) Text(ChatCopy.elapsedLabel(elapsed), style = ClockText, color = c.accent)
         }
         if (ex.steps.isNotEmpty()) StepLine(ex.steps, ex.stepActions, live = true, paused = paused)
         // 跑的时候就能进运行过程(页面按秒接着长);结束后收进「做了 N 步 · 查看过程」那一行
@@ -1009,17 +1012,37 @@ private fun WorkBlock(ex: Exchange, reduceMotion: Boolean, backgroundNote: Boole
     }
 }
 
-/** 从 [startedAt] 起的用时,每秒更新;不知道开始时刻(为 0)时为 null。 */
+/**
+ * Dòng đồng hồ nhiệm vụ ở đầu màn hình: «Đang làm thật · Đã chạy 0 giờ 07 phút 32 giây · bắt đầu 08:51:03»,
+ * nhảy từng giây. Việc chờ anh/mở khóa thì ghi rõ đang chờ, giờ vẫn đếm để biết tổng thời gian nhiệm vụ.
+ */
+@Composable
+private fun RunningClockLine(ex: Exchange) {
+    val c = MikaTheme.colors
+    val elapsed = rememberElapsed(ex.startedAt) ?: return
+    val paused = ChatCopy.paused(ex.status)
+    val head = if (paused) "Đang chờ anh" else "Đang làm thật"
+    val started = if (ex.startedAt > 0L) " · bắt đầu ${ChatCopy.startedLabel(ex.startedAt)}" else ""
+    Text(
+        "$head · ${ChatCopy.elapsedLabel(elapsed)}$started",
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp).testTag("running-clock"),
+        style = MikaType.Caption.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+        color = if (paused) c.warn else c.accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** 从 [startedAt] 起的用时,每秒更新;不知道开始时刻(为 0)时从第一次 thấy việc mà đếm, không để trống giờ. */
 @Composable
 private fun rememberElapsed(startedAt: Long): Long? {
-    if (startedAt <= 0L) return null
-    val now by produceState(System.currentTimeMillis(), startedAt) {
+    val fallback = remember { System.currentTimeMillis() }
+    val start = if (startedAt > 0L) startedAt else fallback
+    val now by produceState(System.currentTimeMillis(), start) {
         while (true) {
             value = System.currentTimeMillis()
             delay(1_000L - value % 1_000L)
         }
     }
-    return (now - startedAt).coerceAtLeast(0L)
+    return (now - start).coerceAtLeast(0L)
 }
 
 private enum class Dot { Done, Current, Paused, Dim }
@@ -1699,7 +1722,7 @@ private val BubbleText = TextStyle(fontSize = 15.5.sp, lineHeight = 22.5.sp)
 /** 回答:正文字号,行距放宽到 1.7。 */
 private val AnswerText = TextStyle(fontSize = 15.5.sp, lineHeight = 26.sp)
 private val NowText = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-private val ClockText = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp, fontFeatureSettings = "tnum")
+private val ClockText = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
 private val StepText = TextStyle(fontSize = 14.sp, lineHeight = 19.sp)
 private val StepCurrentText = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
 private val NoteText = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp)

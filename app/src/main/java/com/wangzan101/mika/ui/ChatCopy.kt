@@ -98,6 +98,19 @@ object ChatCopy {
         return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
     }
 
+    /**
+     * Dòng giờ chạy rõ ràng (anh chốt 26/12/2026): luôn đủ giờ + phút + giây, nhảy từng giây
+     * để anh biết việc đang làm thật và đã tốn bao nhiêu phút, không phải số nhỏ xám dễ bị che.
+     */
+    fun elapsedLabel(ms: Long): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        return "Đã chạy %d giờ %02d phút %02d giây".format(s / 3600, s % 3600 / 60, s % 60)
+    }
+
+    /** Giờ bắt đầu nhiệm vụ «08:51:03» theo giờ máy. */
+    fun startedLabel(startedAt: Long): String =
+        java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(startedAt))
+
     /** 在跑时步骤只列最近这几步,前面的收成一行「前面还有 n 步」,点开看全部。 */
     const val VISIBLE_STEPS = 5
 

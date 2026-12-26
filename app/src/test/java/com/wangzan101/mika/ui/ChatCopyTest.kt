@@ -143,6 +143,13 @@ class ChatCopyTest {
         assertEquals("0:00", ChatCopy.clock(-5))
     }
 
+    @Test fun elapsedLabelShowsHoursMinutesSeconds() {
+        assertEquals("Đã chạy 0 giờ 00 phút 00 giây", ChatCopy.elapsedLabel(0))
+        assertEquals("Đã chạy 0 giờ 07 phút 32 giây", ChatCopy.elapsedLabel(452_000))
+        assertEquals("Đã chạy 1 giờ 02 phút 03 giây", ChatCopy.elapsedLabel(3_723_000))
+        assertEquals("Đã chạy 0 giờ 00 phút 00 giây", ChatCopy.elapsedLabel(-5))
+    }
+
     @Test fun subtitleSaysWhatIsGoingOn() {
         val working = Exchange("x", emptyList(), ExchangeStatus.Working, live = true)
         assertEquals("正在处理" to ChatCopy.Tone.Accent, ChatCopy.subtitle(working, null))

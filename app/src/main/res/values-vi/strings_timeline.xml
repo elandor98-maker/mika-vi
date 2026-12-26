@@ -57,6 +57,7 @@
     <string name="outcome_unfinished">Chưa kết thúc</string>
     <string name="duration_s">%1$d giây</string>
     <string name="duration_m_s">%1$d phút %2$d giây</string>
+    <string name="duration_h_m_s">%1$d giờ %2$d phút %3$d giây</string>
     <string name="timeline_title">Diễn biến</string>
     <plurals name="timeline_total_steps">
         <item quantity="other">%1$d bước</item>

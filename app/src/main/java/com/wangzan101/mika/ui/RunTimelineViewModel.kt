@@ -514,7 +514,11 @@ class RunTimelineViewModel(
 
         internal fun duration(ms: Long): String {
             val s = (ms / 1000).coerceAtLeast(0)
-            return if (s < 60) tr(R.string.duration_s, s) else tr(R.string.duration_m_s, s / 60, s % 60)
+            return when {
+                s < 60 -> tr(R.string.duration_s, s)
+                s < 3600 -> tr(R.string.duration_m_s, s / 60, s % 60)
+                else -> tr(R.string.duration_h_m_s, s / 3600, s % 3600 / 60, s % 60)
+            }
         }
     }
 }
