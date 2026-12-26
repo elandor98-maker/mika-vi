@@ -1,7 +1,7 @@
 ---
 name: lam-toi-xong
 display: Làm tới xong, kẹt đổi đường
-description: Nhiệm vụ hợp lệ làm tới xong, kẹt đổi đường, hết lượt xoay nhà
+description: Làm tới xong, kẹt đổi đường, hết lượt xoay nhà
 aliases: ["làm tới xong", "làm cho xong", "kẹt đổi đường", "chưa hoàn thành", "tiếp tục làm"]
 terms: ["làm tới xong", "làm cho xong", "chưa hoàn thành", "kẹt", "hết lượt", "xoay nhà", "đổi đường", "tiếp tục", "sao dừng", "gắn key", "api xịn"]
 ---
