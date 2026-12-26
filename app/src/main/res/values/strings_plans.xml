@@ -75,4 +75,10 @@
     <string name="plans_running_now">Running</string>
     <string name="trigger_deleted">The scheduled task was deleted</string>
     <string name="trigger_busy">This task is still running</string>
+    <string name="plans_detail">View details</string>
+    <string name="plans_cycle">Cycle: %1$s</string>
+    <string name="plans_next_at">Next run: %1$s</string>
+    <string name="plans_status">Status: %1$s</string>
+    <string name="plans_goal_label">Task: %1$s</string>
+    <string name="plans_condition_label">Condition: %1$s</string>
 </resources>
