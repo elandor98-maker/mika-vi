@@ -337,6 +337,20 @@ class RunTimelineViewModelTest {
         assertEquals(listOf("deepseek-v4.1-flash:free", "gpt-6.3-astra"), ui.header.metrics!!.models)
     }
 
+    @Test fun detailHidesEnglishTechnicalKeys() {
+        val result = RunTimelineViewModel.humanDetail(
+            "{\"ok\":true,\"currentApp\":\"com.x\",\"snapshotId\":7,\"screenshotId\":3," +
+            "\"screenChangedDuringRead\":true,\"foregroundUnknown\":false,\"hint\":\"tap\"," +
+            "\"viewport\":{\"width\":1080},\"elements\":[{\"ref\":1}],\"truncated\":true,\"latencyMs\":120," +
+            "\"passed\":true,\"metCount\":2,\"totalCount\":2,\"checkpoint\":\"Đạt 2/2 điều kiện\"}")
+        for (noise in listOf("currentApp", "snapshotId", "screenshotId", "screenChangedDuringRead",
+            "foregroundUnknown", "hint", "viewport", "elements", "truncated", "latencyMs", "com.x"))
+            assertFalse("còn rò $noise: $result", result.contains(noise))
+        assertTrue(result.contains("Đạt hết chưa: Có"))
+        assertTrue(result.contains("Mốc kiểm chứng: Đạt 2/2 điều kiện"))
+        assertFalse(result.contains("chưa cấp"))
+    }
+
     @Test fun runningRunShowsPreparingStepBeforeAnyTool() {
         val h = store.open("viec cham")
         store.append(h.runId, RunEvent.TaskStarted(clock, "viec cham", "m1"))
