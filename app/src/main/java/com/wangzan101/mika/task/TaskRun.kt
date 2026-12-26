@@ -571,7 +571,7 @@ class TaskRun(
             val pace = env.evalHooks.operatingPace ?: FeatureFlags.get(service).operatingPace()
             // 助手是否连着;没接上手机之前当作连着(网页、沙箱的步骤不看它)
             val shellUp = MutableStateFlow(true)
-            lateinit var phoneScreenRef: LazyPhoneScreen
+            var phoneScreenRef: LazyPhoneScreen? = null
             var shellCollectorStarted = false
             val states = DeviceStateWatcher(service) { id -> phone?.shell?.topTaskId(id) ?: -1 }.also { watcher = it }
 
@@ -613,7 +613,7 @@ class TaskRun(
                     shellUp.value = false
                     phone = null
                     _displayId.value = -1
-                    if (::phoneScreenRef.isInitialized) phoneScreenRef.invalidate()
+                    phoneScreenRef?.invalidate()
                     runCatching { phoneServices.sharedShell.reconnect() }
                     runCatching { phoneServices.shellManager.need() }
                 }.also { shell.asBinder().linkToDeath(it, 0) }
@@ -720,7 +720,7 @@ class TaskRun(
                     tr(if (provenance.origin == RunOrigin.Channel) R.string.wechat_unlock_failed else R.string.trigger_unlock_failed)
                 },
                 repairShell = {
-                    phoneScreenRef.invalidate()
+                    phoneScreenRef?.invalidate()
                     phone = null
                     _displayId.value = -1
                     runCatching { phoneServices.sharedShell.reconnect() }
