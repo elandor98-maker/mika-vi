@@ -191,7 +191,8 @@ data class ModelContextSettings(val windowTokens: Int? = null, val triggerTokens
     fun limits(modelWindow: Int): ContextLimits = ContextLimits.of(windowTokens ?: modelWindow, triggerTokens)
 
     fun validFor(modelWindow: Int): Boolean = (windowTokens == null || windowTokens > 0) &&
-        (triggerTokens == null || (triggerTokens > 0 && triggerTokens == limits(modelWindow).trigger)) &&
+        (triggerTokens == null || (triggerTokens >= limits(modelWindow).minTrigger &&
+            triggerTokens == limits(modelWindow).trigger)) &&
         (readTimeoutSeconds == null || readTimeoutSeconds in MODEL_READ_TIMEOUT_SECONDS)
 }
 
