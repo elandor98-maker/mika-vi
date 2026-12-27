@@ -207,7 +207,7 @@ class FailoverChatModel(
             val pass = if (neverStop) due else due.ifEmpty { order }
             // Đua 3 nhà Sống đầu song song (27/12): xoay tuần tự mỗi nhà 12s làm việc
             // đơn giản mất nhiều phút; nhà nào xong trước thắng, hủy nhà còn lại.
-            for (chunk in pass.chunked(if (raceProviders) 3 else 1)) {
+            for (chunk in pass.chunked(if (raceProviders && pass.size >= 4) 3 else 1)) {
                 val starts = chunk.associateWith { nowMs() }
                 val results = coroutineScope {
                     val deferred = chunk.map { i -> async { i to attempt(i) } }
