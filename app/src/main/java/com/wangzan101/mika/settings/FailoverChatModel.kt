@@ -77,6 +77,8 @@ class FailoverChatModel(
     private val streamIdleTimeoutMs: Long = DEFAULT_STREAM_IDLE_TIMEOUT_MS,
     /** Chỗ chờ cooldown khi vòng lại (v3.5); tách ra để test đi theo đồng hồ giả. */
     private val delayer: suspend (Long) -> Unit = { delay(it) },
+    /** Đua 3 nhà đầu song song (chuỗi chính thật); test/mặc định xoay tuần tự. */
+    private val raceProviders: Boolean = false,
 ) : StreamingChatModel, RotatableChatModel {
     init {
         require(links.isNotEmpty()) { "Chuỗi dự phòng cần ít nhất một mô hình" }
@@ -205,7 +207,7 @@ class FailoverChatModel(
             val pass = if (neverStop) due else due.ifEmpty { order }
             // Đua 3 nhà Sống đầu song song (27/12): xoay tuần tự mỗi nhà 12s làm việc
             // đơn giản mất nhiều phút; nhà nào xong trước thắng, hủy nhà còn lại.
-            for (chunk in pass.chunked(if (neverStop) 3 else 1)) {
+            for (chunk in pass.chunked(if (raceProviders) 3 else 1)) {
                 val starts = chunk.associateWith { nowMs() }
                 val results = coroutineScope {
                     val deferred = chunk.map { i -> async { i to attempt(i) } }
@@ -474,6 +476,8 @@ class NeverStopChatModel(
     private val waitMs: Long = DEFAULT_WAIT_MS,
     private val onWait: (Long) -> Unit = {},
     private val delayer: suspend (Long) -> Unit = { delay(it) },
+    /** Đua 3 nhà đầu song song (chuỗi chính thật); test/mặc định xoay tuần tự. */
+    private val raceProviders: Boolean = false,
 ) : StreamingChatModel, RotatableChatModel {
     /** Xoay nhà sau bỏ cuộc bằng chữ: chuyển thẳng xuống chuỗi đang chạy, không dựng lại chuỗi. */
     override fun rotateAfterGiveUp() {

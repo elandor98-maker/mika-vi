@@ -1132,6 +1132,7 @@ class ProviderStore(
             // Chuỗi dựng lại tôn trọng cooldown đã lưu đĩa của từng key (3.12), không gõ lại ngay.
             linkCooldownUntilMs = built.map { cooldownUntilFor(it.third, it.second) },
             neverStop = role == ModelRole.Main,
+            raceProviders = role == ModelRole.Main,
             onAttempt = { link ->
                 if (role == ModelRole.Main) {
                     _chainWaitNote.value = null
