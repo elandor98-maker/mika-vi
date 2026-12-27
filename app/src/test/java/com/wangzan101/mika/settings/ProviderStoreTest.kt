@@ -2029,7 +2029,7 @@ class ProviderStoreTest {
             }
         }
         val model = FailoverChatModel(listOf(trickle, fast), nowMs = { testScheduler.currentTime })
-        assertEquals(Usage(3, 2), model.completeStreaming("s", emptyList(), emptyList()) {}.usage)
+        assertEquals(Usage(3, 2), model.completeStreaming("s", emptyList(), listOf(ToolSpec("check_result", "d", "{}"))) {}.usage)
         assertEquals(listOf(1, 2), attempts)
         assertTrue(testScheduler.currentTime <= 13_000)
     }

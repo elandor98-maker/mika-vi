@@ -115,7 +115,7 @@ class FailoverChatModel(
         execute { i ->
             linkIds.getOrNull(i)?.let(onAttempt)
             try {
-                AttemptResult.Ok(withIdleTimeout { links[i].complete(system, messages, tools) })
+                AttemptResult.Ok(withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else firstByteTimeoutMs) { links[i].complete(system, messages, tools) })
             } catch (e: IdleTimeoutException) {
                 // Key ì: quá lâu không có hồi âm → tính là lỗi hạ tầng (cooldown ngắn), chuyển mắt xích khác.
                 AttemptResult.Fail(ModelError.Network(), fatal = false)
@@ -131,7 +131,7 @@ class FailoverChatModel(
         var emitted = false
         linkIds.getOrNull(i)?.let(onAttempt)
         try {
-            val reply = withIdleTimeout { bump ->
+            val reply = withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else firstByteTimeoutMs) { bump ->
                 if (link is StreamingChatModel) {
                     link.completeStreaming(system, messages, tools) { text ->
                         emitted = true
@@ -331,7 +331,7 @@ class FailoverChatModel(
      * thật nó là thời gian thật, còn test thời gian ảo lái được bằng đồng hồ giả.
      * Hủy từ bên ngoài vẫn ném CancellationException như thường.
      */
-    private suspend fun <T> withIdleTimeout(block: suspend (bump: () -> Unit) -> T): T {
+    private suspend fun <T> withIdleTimeout(hardCapMs: Long = Long.MAX_VALUE, block: suspend (bump: () -> Unit) -> T): T {
         val startedMs = nowMs()
         val lastActivityMs = AtomicLong(startedMs)
         val gotActivity = AtomicBoolean(false)
@@ -349,7 +349,7 @@ class FailoverChatModel(
                     if (!work.isActive) break
                     // Trần cứng: chữ lắt nhắt không reset vô hạn; quá firstByte mà chưa xong
                     // một lượt gọi dùng được thì xoay nhà (đo thật 27/12: ~30s/nhà).
-                    val hardExceeded = nowMs() - startedMs >= firstByteTimeoutMs
+                    val hardExceeded = nowMs() - startedMs >= hardCapMs
                     val limitMs = if (gotActivity.get()) streamIdleTimeoutMs else firstByteTimeoutMs
                     if (hardExceeded || nowMs() - lastActivityMs.get() >= limitMs) {
                         timedOut.set(true)
