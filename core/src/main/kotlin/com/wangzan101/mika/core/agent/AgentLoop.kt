@@ -1,7 +1,5 @@
 package com.wangzan101.mika.core.agent
 
-// 3.61: viec don gian chi phat enum batch toi thieu, giam schema/token de nha nhanh ra lenh som.
-private val SIMPLE_BATCH_TOOLS = setOf("phone_launch_app","phone_list_elements","phone_tap","phone_type_text","phone_wait","phone_back","write_file","read_file","check_result")
 
 import com.wangzan101.mika.core.trace.RunTrace
 import com.wangzan101.mika.core.guard.OperationGuards
@@ -95,6 +93,9 @@ import java.time.format.DateTimeFormatter
 import com.wangzan101.mika.core.userscreen.UserScreenSource
 import com.wangzan101.mika.core.general.HISTORY_READ
 import com.wangzan101.mika.core.general.VIEW_USER_SCREEN
+
+// 3.61: viec don gian chi phat enum batch toi thieu, giam schema/token de nha nhanh ra lenh som.
+private val SIMPLE_BATCH_TOOLS = setOf("phone_launch_app","phone_list_elements","phone_tap","phone_type_text","phone_wait","phone_back","write_file","read_file","check_result")
 
 /** 批做完后另看的一眼:内容和画面同一时刻。 */
 private fun batchViewNote(content: String) = Feedback.format("batch_view_note", "screen" to content)
