@@ -47,7 +47,7 @@ object CodeMode {
 
     private fun chars(specs: List<ToolSpec>) = specs.sumOf { it.name.length + it.description.length + it.parametersJsonSchema.length }
 
-    val SIMPLE_ALWAYS = setOf(SEARCH_TOOL, EXECUTE_TOOL, "check_result")
+    val SIMPLE_ALWAYS = setOf("do_steps", "check_result")
     fun score(task: String, spec: ToolSpec, always: Set<String> = ALWAYS_SET): Int {
         val t = task.lowercase()
         val hay = (spec.name + " " + spec.description).lowercase()
