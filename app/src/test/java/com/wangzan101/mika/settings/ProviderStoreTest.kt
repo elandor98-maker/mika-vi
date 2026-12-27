@@ -2008,7 +2008,7 @@ class ProviderStoreTest {
         assertEquals(LinkGate.Dead, linkGateOf(KeyLinkStatus(lastErrorKind = "Auth"), now))
     }
 
-    @Test fun tricklingTextStillCutAt12Seconds() = runTest {
+    @Test fun tricklingTextCutAt45SecondProgressCap() = runTest {
         val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
         val attempts = mutableListOf<Int>()
         val trickle = object : StreamingChatModel {
@@ -2031,7 +2031,7 @@ class ProviderStoreTest {
         val model = FailoverChatModel(listOf(trickle, fast), nowMs = { testScheduler.currentTime })
         assertEquals(Usage(3, 2), model.completeStreaming("s", emptyList(), listOf(ToolSpec("check_result", "d", "{}"))) {}.usage)
         assertEquals(listOf(1, 2), attempts)
-        assertTrue(testScheduler.currentTime <= 13_000)
+        assertTrue(testScheduler.currentTime in 45_000..46_000)
     }
 
     @Test fun rebuiltChainRespectsDiskCooldownCappedAtFiveSeconds() = runTest {
