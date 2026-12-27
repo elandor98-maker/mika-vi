@@ -569,7 +569,11 @@ class AgentLoop(
                 // 之前几轮读到的东西查得到时说一句(只在有记过运行的轮次、提供了 history_read 时)
                 if (tools.definitions().any { it.name == HISTORY_READ }) Feedback.format("history_hint", "turns" to prior) else prior
             },
-            memory = if (simpleTask) blockMsg else listOfNotNull(com.wangzan101.mika.core.memory.ContextCompartments.index(task), ProfileContext.render(profileSnapshot), block?.message).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
+            memory = if (simpleTask) listOfNotNull(blockMsg, installed.filter { (pkg, label) ->
+                val t = task.lowercase(); val l = label.lowercase()
+                l in t || (("đồng hồ" in t) && ("clock" in l || "đồng hồ" in l || "deskclock" in pkg)) ||
+                (("máy tính" in t) && ("calculator" in l || "máy tính" in l || "calculator" in pkg))
+            }.take(6).takeIf { it.isNotEmpty() }?.joinToString("\n", prefix = "App đã cài khớp việc (dùng đúng package này, cấm đoán):\n") { (pkg, label) -> "- $label = $pkg" }).joinToString("\n\n").ifBlank { null } else listOfNotNull(com.wangzan101.mika.core.memory.ContextCompartments.index(task), ProfileContext.render(profileSnapshot), block?.message).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
             channel = if (!simpleTask && knowledge != null) channelLine(matched) else null,
             knowledge = if (simpleTask) emptyList() else matched, knowledgeNote = toolsNote(tools.scriptsOffered()), withLinks = flags.deepLinks,
             skillsIndex = if (simpleTask) null else index,
