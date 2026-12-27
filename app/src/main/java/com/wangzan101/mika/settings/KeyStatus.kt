@@ -52,6 +52,9 @@ data class KeyLinkStatus(
     val servedLatencyMs: Long = 0L,
     /** Lần kiểm tra nhà sống gần nhất (epoch ms); 0 = chưa kiểm, không được ghi là sẵn sàng. */
     val lastCheckedAtMs: Long = 0L,
+    /** Đo từng nhà 3.50: ms tới chữ đầu / tới tool-call lượt gần nhất; -1/0 = chưa đo. */
+    val lastFirstByteMs: Long = -1L,
+    val lastToolCallMs: Long = 0L,
 )
 
 /** Hạng khôn của model theo tên: Astra 6.3 > 6.2 > DeepSeek V4.1/V4 > Claude mạnh > còn lại. */

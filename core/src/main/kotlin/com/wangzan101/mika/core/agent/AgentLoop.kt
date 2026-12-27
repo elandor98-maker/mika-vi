@@ -447,7 +447,7 @@ class AgentLoop(
         // 之前的轮次只作参考,放在本次任务之前; trần cứng ngân sách lịch sử áp ở đây (v3.3):
         // bỏ lượt cũ nhất trước, luôn giữ lượt mới nhất — dưới ngân sách thì y nguyên như trước
         val simpleTask = task.length <= 400
-        val context = Conversation.context(Conversation.cappedTurns(priorTurns), maxTurns = if (simpleTask) 2 else 5, maxTokens = if (simpleTask) 800 else 2_500)
+        val context = Conversation.context(Conversation.cappedTurns(priorTurns), maxTurns = if (simpleTask) 1 else 5, maxTokens = if (simpleTask) 300 else 2_500)
         // Phân loại việc cho đường tăng tốc (v3.3; chỉ khi [quickChat] bật): việc không đụng vào
         // điện thoại thì ở vòng lặp đầy đủ cũng chỉ nhận bộ công cụ rút gọn (xem refreshOffer);
         // model nói phải hành động thật thì leo thang mở lại toàn bộ (xem chỗ tools_escalated).
@@ -469,6 +469,7 @@ class AgentLoop(
             MemoryContext.build(com.wangzan101.mika.core.memory.ContextCompartments.filter(it.items.value, task), task, priorTurns.lastOrNull()?.userText, tools.legacy::rewrite,
                 mode = MemoryContext.Mode.Relevant)
         }
+        val blockMsg = if (simpleTask) block?.message?.take(1200) else block?.message
         if (block?.message != null) {
             usedMemory = block.usedIds
             memory?.markUsed(block.usedIds)
@@ -478,7 +479,7 @@ class AgentLoop(
         // một lần gọi model gọn qua chính [model] này (đã là chuỗi dự phòng + xoay vòng key ở tầng
         // lắp ráp). Trục trặc gì cũng rơi xuống vòng lặp đầy đủ bên dưới — xem [quickAnswer].
         if (quickChat && taskKind == TaskKind.Plain && opening?.images.isNullOrEmpty()) {
-            val quick = quickAnswer(task, context, block?.message)
+            val quick = quickAnswer(task, context, blockMsg)
             if (quick != null && inbox?.hasSteers() != true) return quick
         }
         // 开局预先展开:上一轮用过的组,和这次的话一定用得上的(见 ToolDispatcher.preload)
@@ -500,7 +501,7 @@ class AgentLoop(
             val rawOffer = tools.offeredNow(listOfNotNull(batchSpec)).filter(::keep)
                 .filter { spec -> !reducedTools || tools.index[spec.name]?.capability !in QuickChat.REDUCED_OUT_CAPABILITIES }
             // Cloudflare Code Mode: chỉ phát schema liên quan việc + search/execute, đo token tiết kiệm.
-            val filtered = CodeMode.filter(task, rawOffer, maxTools = if (simpleTask) 8 else 24)
+            val filtered = CodeMode.filter(task, rawOffer, maxTools = if (simpleTask) 12 else 24, always = if (simpleTask) CodeMode.SIMPLE_ALWAYS else CodeMode.ALWAYS_SET)
             val offer = filtered.specs
             if (filtered.savedEstTokens > 0) emit(RunEvent.State(now(), "code_mode_filter",
                 "tools ${rawOffer.size}->${offer.size} schemaChars ${filtered.beforeChars}->${filtered.afterChars} savedEstTokens=${filtered.savedEstTokens}"))
@@ -510,7 +511,8 @@ class AgentLoop(
                 else SystemPrompt.assemble(basePrompt, tools.promptSections(specs))
             if (simpleTask) {
                 val overheadChars = caller.systemPrompt.length + specs.sumOf { it.name.length + it.description.length + it.parametersJsonSchema.length }
-                emit(RunEvent.State(now(), "simple_overhead", "tools=${specs.size} overheadEstTokens=${(overheadChars + 3) / 4}"))
+                val histChars = (blockMsg?.length ?: 0) + task.length
+                emit(RunEvent.State(now(), "simple_overhead", "tools=${specs.size} overheadEstTokens=${(overheadChars + 3) / 4} historyEstTokens=${(histChars + 3) / 4} totalEstTokens=${(overheadChars + histChars + 3) / 4}"))
             }
             (tools.expanded - openGroups).forEach { emit(RunEvent.State(now(), "tools_opened", it)) }
             openGroups = tools.expanded
@@ -566,10 +568,10 @@ class AgentLoop(
                 // 之前几轮读到的东西查得到时说一句(只在有记过运行的轮次、提供了 history_read 时)
                 if (tools.definitions().any { it.name == HISTORY_READ }) Feedback.format("history_hint", "turns" to prior) else prior
             },
-            memory = listOfNotNull(com.wangzan101.mika.core.memory.ContextCompartments.index(task), ProfileContext.render(profileSnapshot), block?.message).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
-            channel = if (knowledge != null) channelLine(matched) else null,
-            knowledge = matched, knowledgeNote = toolsNote(tools.scriptsOffered()), withLinks = flags.deepLinks,
-            skillsIndex = index,
+            memory = if (simpleTask) blockMsg else listOfNotNull(com.wangzan101.mika.core.memory.ContextCompartments.index(task), ProfileContext.render(profileSnapshot), block?.message).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
+            channel = if (!simpleTask && knowledge != null) channelLine(matched) else null,
+            knowledge = if (simpleTask) emptyList() else matched, knowledgeNote = toolsNote(tools.scriptsOffered()), withLinks = flags.deepLinks,
+            skillsIndex = if (simpleTask) null else index,
             taskImages = opening?.images.orEmpty(), screens = opening?.details.orEmpty(),
         )
         val history = start.messages.toMutableList()

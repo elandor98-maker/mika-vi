@@ -23,6 +23,16 @@ class CodeModeTest {
         assertTrue(out.savedEstTokens > 0)
     }
 
+    @Test fun simpleAlwaysDoesNotSqueezeOutPhoneTools() {
+        val alwaysNames = listOf("search_tools","execute_tool","check_result","do_steps","wait","end_not_done","ask_user","hand_to_user","handle_obstacle","request_confirmation")
+        val offer = alwaysNames.map { spec(it, "general") } + listOf(
+            spec("phone_launch_app", "launch open app clock phone"), spec("phone_tap", "tap screen"),
+            spec("sandbox_write_file", "write file"))
+        val out = CodeMode.filter("mở Đồng hồ Máy tính tạo tệp test-346.txt", offer, maxTools = 12, always = CodeMode.SIMPLE_ALWAYS)
+        val names = out.specs.map { it.name }
+        assertTrue("phone_launch_app" in names && "sandbox_write_file" in names && "check_result" in names)
+    }
+
     @Test fun searchRanksByIntent() {
         val hits = CodeMode.search("write file sandbox", listOf("phone_tap", "sandbox_write_file", "web_read_page", "memory_search"))
         assertEquals("sandbox_write_file", hits.first())

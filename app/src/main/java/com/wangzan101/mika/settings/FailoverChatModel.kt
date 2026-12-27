@@ -79,6 +79,8 @@ class FailoverChatModel(
     private val delayer: suspend (Long) -> Unit = { delay(it) },
     /** Đua 3 nhà đầu song song (chuỗi chính thật); test/mặc định xoay tuần tự. */
     private val raceProviders: Boolean = false,
+    /** Đo từng nhà: (link, firstByteMs -1 nếu chưa, totalMs, có tool-call). */
+    private val onTiming: (ServingLink, Long, Long, Boolean) -> Unit = { _, _, _, _ -> },
 ) : StreamingChatModel, RotatableChatModel {
     init {
         require(links.isNotEmpty()) { "Chuỗi dự phòng cần ít nhất một mô hình" }
@@ -96,6 +98,8 @@ class FailoverChatModel(
 
     /** Mắt xích vừa trả lời ngon gần nhất — nhà vừa bỏ cuộc bằng chữ sẽ bị bỏ qua khi xoay. */
     @Volatile private var lastServedIndex = -1
+    private val attemptStartMs = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    private val firstByteMs = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
     /**
      * Xoay nhà sau khi mô hình bỏ cuộc bằng chữ/chưa hoàn thành (anh chốt 26/12/2026):
@@ -115,6 +119,7 @@ class FailoverChatModel(
 
     override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply =
         execute { i ->
+            attemptStartMs[i] = nowMs(); firstByteMs.remove(i)
             linkIds.getOrNull(i)?.let(onAttempt)
             try {
                 AttemptResult.Ok(withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else firstByteTimeoutMs) { links[i].complete(system, messages, tools) })
@@ -139,11 +144,13 @@ class FailoverChatModel(
         return execute(onWinner = { i -> buffered[i]?.toString()?.takeIf { it.isNotEmpty() }?.let(onText) }) { i ->
         val link = links[i]
         var emitted = false
+        attemptStartMs[i] = nowMs(); firstByteMs.remove(i)
         linkIds.getOrNull(i)?.let(onAttempt)
         try {
             val reply = withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else STREAM_PROGRESS_CAP_MS) { bump ->
                 if (link is StreamingChatModel) {
                     link.completeStreaming(system, messages, tools) { text ->
+                        if (!emitted) firstByteMs[i] = nowMs() - (attemptStartMs[i] ?: nowMs())
                         emitted = true
                         bump()
                         emit(i, text)
@@ -214,41 +221,53 @@ class FailoverChatModel(
                 continue
             }
             val pass = if (neverStop) due else due.ifEmpty { order }
-            // Đua 3 nhà Sống đầu song song (27/12): xoay tuần tự mỗi nhà 12s làm việc
-            // đơn giản mất nhiều phút; nhà nào xong trước thắng, hủy nhà còn lại.
-            for (chunk in pass.chunked(if (raceProviders && pass.size >= 4) 3 else 1)) {
-                val starts = chunk.associateWith { nowMs() }
-                val results = coroutineScope {
-                    val deferred = chunk.map { i -> async { i to attempt(i) } }
-                    val done = mutableListOf<Pair<Int, AttemptResult>>()
-                    var winner: Pair<Int, AttemptResult.Ok>? = null
-                    while (deferred.any { it.isActive } && winner == null) {
-                        delay(50)
-                        deferred.filter { it.isCompleted }.forEach { d ->
-                            val r = d.await()
-                            if (r !in done) {
-                                done += r
-                                if (r.second is AttemptResult.Ok) winner = r.first to (r.second as AttemptResult.Ok)
-                            }
+            // Hedge đua rộng sớm (3.50): mở 3 nhà đầu, cứ 6 giây chưa nhà thắng mở thêm 3 nhà
+            // kế (giữ nhà cũ chạy tiếp, không chờ trọn cụm 45s); nhà thắng hủy hết nhà còn lại.
+            val resultsAll = coroutineScope {
+                val deferred = mutableListOf<kotlinx.coroutines.Deferred<Pair<Int, AttemptResult>>>()
+                val starts = mutableMapOf<Int, Long>()
+                var nextIdx = 0
+                var winner: Pair<Int, AttemptResult.Ok>? = null
+                val done = mutableListOf<Pair<Int, AttemptResult>>()
+                var lastLaunchMs = 0L
+                while (winner == null) {
+                    val canLaunch = nextIdx < pass.size && (deferred.isEmpty() || !raceProviders || nowMs() - lastLaunchMs >= HEDGE_MS)
+                    if (canLaunch) {
+                        val batch = if (raceProviders && pass.size >= 4) 3 else 1
+                        repeat(minOf(batch, pass.size - nextIdx)) {
+                            val i = pass[nextIdx++]; starts[i] = nowMs()
+                            deferred += async { i to attempt(i) }
+                        }
+                        lastLaunchMs = nowMs()
+                    }
+                    delay(50)
+                    deferred.filter { it.isCompleted }.forEach { d ->
+                        val r = d.await()
+                        if (r !in done) {
+                            done += r
+                            if (r.second is AttemptResult.Ok && winner == null) winner = r.first to (r.second as AttemptResult.Ok)
                         }
                     }
-                    deferred.forEach { if (it.isActive) it.cancel() }
-                    if (winner != null) listOf(winner!!.first to (winner!!.second as AttemptResult)) + done.filter { it.first != winner!!.first }
-                    else done
+                    if (nextIdx >= pass.size && deferred.none { it.isActive }) break
                 }
-                for ((i, r) in results) {
-                    when (r) {
-                        is AttemptResult.Ok -> {
-                            onWinner(i)
-                            onServedLink(i, (nowMs() - (starts[i] ?: nowMs())).coerceAtLeast(0L))
-                            return r.reply
-                        }
-                        is AttemptResult.Fail -> {
-                            if (r.fatal) throw r.error
-                            last = r.error
-                            lastErrors[i] = r.error
-                            onFailedLink(i, r.error)
-                        }
+                deferred.forEach { if (it.isActive) it.cancel() }
+                val ordered = if (winner != null) listOf(winner!!.first to (winner!!.second as AttemptResult)) + done.filter { it.first != winner!!.first } else done
+                ordered.map { (i, r) -> Triple(i, r, starts[i] ?: nowMs()) }
+            }
+            for ((i, r, startMs) in resultsAll) {
+                when (r) {
+                    is AttemptResult.Ok -> {
+                        onWinner(i)
+                        linkIds.getOrNull(i)?.let { onTiming(it, firstByteMs[i] ?: -1L, nowMs() - startMs, r.reply.parts.any { part -> part is Part.ToolCall }) }
+                        onServedLink(i, (nowMs() - startMs).coerceAtLeast(0L))
+                        return r.reply
+                    }
+                    is AttemptResult.Fail -> {
+                        linkIds.getOrNull(i)?.let { onTiming(it, firstByteMs[i] ?: -1L, nowMs() - startMs, false) }
+                        if (r.fatal) throw r.error
+                        last = r.error
+                        lastErrors[i] = r.error
+                        onFailedLink(i, r.error)
                     }
                 }
             }
@@ -349,7 +368,9 @@ class FailoverChatModel(
             if (gateOf(i) == LinkGate.Dead) continue
             if (gateOf(i) == LinkGate.Ready && now >= deadUntilMs[i]) ready += i else cooling += i
         }
-        return ready + cooling
+        val ordered = ready + cooling
+        // Nhà thắng lượt trước giữ đầu hàng lượt sau (3.50), trừ khi đang cooldown/dead.
+        return if (lastServedIndex in ready) listOf(lastServedIndex) + ordered.filter { it != lastServedIndex } else ordered
     }
 
     /** Tín hiệu «quá lâu không có hồi âm» của chó canh; phân biệt với hủy từ bên ngoài bằng cờ riêng, không lộ ra ngoài lớp này. */
@@ -454,6 +475,7 @@ class FailoverChatModel(
         const val WAIT_NOTE_MIN_MS = 4_000L
         /** Nhịp chó canh key ì kiểm tra hoạt động. */
         const val WATCH_POLL_MS = 250L
+        const val HEDGE_MS = 6_000L
         /** Trượt trọn bấy nhiêu vòng liên tiếp (lỗi tạm thời) thì dựng lại chuỗi từ cấu hình mới nhất. */
         const val MAX_FAILED_PASSES_BEFORE_REBUILD = 3
     }
@@ -494,6 +516,8 @@ class NeverStopChatModel(
     private val delayer: suspend (Long) -> Unit = { delay(it) },
     /** Đua 3 nhà đầu song song (chuỗi chính thật); test/mặc định xoay tuần tự. */
     private val raceProviders: Boolean = false,
+    /** Đo từng nhà: (link, firstByteMs -1 nếu chưa, totalMs, có tool-call). */
+    private val onTiming: (ServingLink, Long, Long, Boolean) -> Unit = { _, _, _, _ -> },
 ) : StreamingChatModel, RotatableChatModel {
     /** Xoay nhà sau bỏ cuộc bằng chữ: chuyển thẳng xuống chuỗi đang chạy, không dựng lại chuỗi. */
     override fun rotateAfterGiveUp() {

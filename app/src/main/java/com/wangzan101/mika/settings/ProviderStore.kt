@@ -519,6 +519,8 @@ class ProviderStore(
                         failCount = (o["f"] as? JsonPrimitive)?.intOrNull ?: 0,
                         servedLatencyMs = (o["l"] as? JsonPrimitive)?.longOrNull ?: 0L,
                         lastCheckedAtMs = (o["k"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                        lastFirstByteMs = (o["fb"] as? JsonPrimitive)?.longOrNull ?: -1L,
+                        lastToolCallMs = (o["tc"] as? JsonPrimitive)?.longOrNull ?: 0L,
                     )
                 }.take(keys[pid]?.size ?: 0)
             }.filterValues { it.isNotEmpty() }
@@ -539,6 +541,8 @@ class ProviderStore(
                             if (s.failCount > 0) put("f", s.failCount)
                             if (s.servedLatencyMs > 0) put("l", s.servedLatencyMs)
                             if (s.lastCheckedAtMs > 0) put("k", s.lastCheckedAtMs)
+                            if (s.lastFirstByteMs >= 0) put("fb", s.lastFirstByteMs)
+                            if (s.lastToolCallMs > 0) put("tc", s.lastToolCallMs)
                         }
                     }
                 }
@@ -1146,6 +1150,11 @@ class ProviderStore(
                     onChainWaiting?.invoke(session.id, false)
                 }
                 noteKeyServed(link, latencyMs)
+            },
+            onTiming = { link, firstByteMs, totalMs, hasTool ->
+                updateKeyStatus(link.providerId, link.keyIndex) {
+                    it.copy(lastFirstByteMs = firstByteMs, lastToolCallMs = if (hasTool) totalMs else it.lastToolCallMs)
+                }
             },
             onFailed = ::noteKeyFailed,
             onSwitch = if (role == ModelRole.Main) ::noteKeySwitch else { _, _, _ -> },

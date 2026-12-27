@@ -27,7 +27,7 @@ import kotlinx.serialization.json.put
 object CodeMode {
     const val SEARCH_TOOL = "search_tools"
     const val EXECUTE_TOOL = "execute_tool"
-    private val ALWAYS = setOf(SEARCH_TOOL, EXECUTE_TOOL, "check_result", "do_steps", "wait",
+    val ALWAYS_SET = setOf(SEARCH_TOOL, EXECUTE_TOOL, "check_result", "do_steps", "wait",
         "end_not_done", "ask_user", "hand_to_user", "handle_obstacle", "request_confirmation")
     private val SYNONYMS = mapOf(
         "điện thoại" to listOf("phone", "app", "screen", "tap"), "màn hình" to listOf("screen", "elements"),
@@ -47,10 +47,11 @@ object CodeMode {
 
     private fun chars(specs: List<ToolSpec>) = specs.sumOf { it.name.length + it.description.length + it.parametersJsonSchema.length }
 
-    fun score(task: String, spec: ToolSpec): Int {
+    val SIMPLE_ALWAYS = setOf(SEARCH_TOOL, EXECUTE_TOOL, "check_result")
+    fun score(task: String, spec: ToolSpec, always: Set<String> = ALWAYS_SET): Int {
         val t = task.lowercase()
         val hay = (spec.name + " " + spec.description).lowercase()
-        var s = if (spec.name in ALWAYS) 1000 else 0
+        var s = if (spec.name in always) 1000 else 0
         for (tok in t.split(Regex("[^\\p{L}\\p{N}_]+")).filter { it.length >= 3 }.distinct())
             if (tok in hay) s += 10
         for ((vn, ens) in SYNONYMS) if (vn in t) for (en in ens) if (en in hay) s += 6
@@ -59,10 +60,10 @@ object CodeMode {
     }
 
     /** Giữ tối đa [maxTools] schema đầy đủ liên quan nhất; phần còn lại gọi qua search/execute. */
-    fun filter(task: String, offer: List<ToolSpec>, maxTools: Int = 24): Filtered {
+    fun filter(task: String, offer: List<ToolSpec>, maxTools: Int = 24, always: Set<String> = ALWAYS_SET): Filtered {
         val before = chars(offer)
         if (offer.size <= maxTools) return Filtered(offer, before, before)
-        val ranked = offer.sortedByDescending { score(task, it) }
+        val ranked = offer.sortedByDescending { score(task, it, always) }
         // Trần là trần thật: ALWAYS đã điểm cao nên nằm trong top, không cộng vượt maxTools.
         val keep = ranked.take(maxTools).map { it.name }.toSet()
         val specs = offer.filter { it.name in keep }
