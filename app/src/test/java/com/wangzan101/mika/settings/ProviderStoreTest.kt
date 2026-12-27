@@ -2173,7 +2173,7 @@ class ProviderStoreTest {
         }
         val timing = mutableListOf<String>()
         val model = FailoverChatModel(
-            listOf(slow, fast), nowMs = { testScheduler.currentTime },
+            listOf(slow, fast), nowMs = { testScheduler.currentTime }, raceProviders = true,
             linkIds = listOf(
                 ServingLink("slow", "Nhà chậm", 1, 1, "deepseek-v4"),
                 ServingLink("fast", "Nhà nhanh", 1, 1, "astra-6.2"),
@@ -2187,7 +2187,7 @@ class ProviderStoreTest {
         assertTrue(reply.parts.any { it is Part.ToolCall })
         assertEquals(true, slowHints?.forceToolCall)
         assertEquals(true, slowHints?.simpleTask)
-        assertTrue("cắt ở trần 14s, không giữ 45s: ${testScheduler.currentTime}", testScheduler.currentTime <= 15_000)
+        assertTrue("nhà nhanh thắng, không chờ nhà chậm 75s: ${testScheduler.currentTime}", testScheduler.currentTime <= 15_000)
         assertTrue(timing.any { it.contains("Nhà chậm") && it.contains("không gọi công cụ") })
         assertTrue(timing.any { it.contains("Nhà nhanh") && it.contains("có gọi công cụ") && it.contains("nhà thắng") })
     }
