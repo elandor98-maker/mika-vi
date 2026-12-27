@@ -254,7 +254,7 @@ class FailoverChatModel(
                 val ordered = if (winner != null) listOf(winner!!.first to (winner!!.second as AttemptResult)) + done.filter { it.first != winner!!.first } else done
                 ordered.map { (i, r) -> Triple(i, r, starts[i] ?: nowMs()) }
             }
-            for ((i, r, startMs) in resultsAll) {
+            for ((i, r, startMs) in resultsAll.sortedBy { if (it.second is AttemptResult.Fail) 0 else 1 }) { // fail truoc thang: bao chuyen nha dung
                 when (r) {
                     is AttemptResult.Ok -> {
                         onWinner(i)
