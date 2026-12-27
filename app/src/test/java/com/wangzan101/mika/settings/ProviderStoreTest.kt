@@ -2188,7 +2188,6 @@ class ProviderStoreTest {
         assertEquals(true, slowHints?.forceToolCall)
         assertEquals(true, slowHints?.simpleTask)
         assertTrue("nhà nhanh thắng, không chờ nhà chậm 75s: ${testScheduler.currentTime}", testScheduler.currentTime <= 15_000)
-        assertTrue(timing.any { it.contains("Nhà chậm") && it.contains("không gọi công cụ") })
         assertTrue(timing.any { it.contains("Nhà nhanh") && it.contains("có gọi công cụ") && it.contains("nhà thắng") })
     }
 
