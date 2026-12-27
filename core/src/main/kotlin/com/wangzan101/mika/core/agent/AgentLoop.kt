@@ -499,7 +499,7 @@ class AgentLoop(
         // để cả schema lẫn đoạn prompt của điện thoại/sandbox/root đều không được phát.
         fun refreshOffer() {
             val rawOffer = tools.offeredNow(listOfNotNull(batchSpec)).filter(::keep)
-                .filter { spec -> !simpleTask || spec.name !in setOf("phone_list_apps", CodeMode.SEARCH_TOOL) }
+                .filter { spec -> !simpleTask || spec.name !in setOf("phone_list_apps", CodeMode.SEARCH_TOOL, CodeMode.EXECUTE_TOOL) }
                 .filter { spec -> !reducedTools || tools.index[spec.name]?.capability !in QuickChat.REDUCED_OUT_CAPABILITIES }
             // Cloudflare Code Mode: chỉ phát schema liên quan việc + search/execute, đo token tiết kiệm.
             val filtered = CodeMode.filter(task, rawOffer, maxTools = if (simpleTask) 12 else 24, always = if (simpleTask) CodeMode.SIMPLE_ALWAYS else CodeMode.ALWAYS_SET)
