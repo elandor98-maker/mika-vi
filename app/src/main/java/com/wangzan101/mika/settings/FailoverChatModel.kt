@@ -231,7 +231,7 @@ class FailoverChatModel(
                 val done = mutableListOf<Pair<Int, AttemptResult>>()
                 var lastLaunchMs = 0L
                 while (winner == null) {
-                    val canLaunch = nextIdx < pass.size && (deferred.isEmpty() || !raceProviders || nowMs() - lastLaunchMs >= HEDGE_MS)
+                    val canLaunch = nextIdx < pass.size && (deferred.none { it.isActive } || (raceProviders && nowMs() - lastLaunchMs >= HEDGE_MS))
                     if (canLaunch) {
                         val batch = if (raceProviders && pass.size >= 4) 3 else 1
                         repeat(minOf(batch, pass.size - nextIdx)) {
