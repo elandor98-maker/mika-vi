@@ -301,9 +301,9 @@ class FailoverChatModel(
             if (!neverStop) throw last ?: ModelError.BadResponse("Tất cả các nhà cung cấp đều đang không dùng được")
             // Mọi mắt xích còn sống đều báo ngữ cảnh quá dài: chờ/xoay key không cứu được,
             // phải trả lỗi lên tầng gọi để nén ngữ cảnh rồi gửi lại (xem ModelCaller).
-            val contextOnly = links.indices.all {
+            val contextOnly = eligibleIndices().all {
                 gateOf(it) == LinkGate.Dead || lastErrors[it] is ModelError.ContextTooLong
-            } && links.indices.any { lastErrors[it] is ModelError.ContextTooLong }
+            } && eligibleIndices().any { lastErrors[it] is ModelError.ContextTooLong }
             if (contextOnly) throw ModelError.ContextTooLong()
             when (aggregate(lastErrors)) {
                 Aggregate.Temporary -> {
@@ -313,7 +313,7 @@ class FailoverChatModel(
                     if (failedPasses >= MAX_FAILED_PASSES_BEFORE_REBUILD) throw ModelError.ChainStale()
                     // Mốc mở lại sớm nhất trong các mắt xích còn cứu được: mắt xích lỗi tạm thời
                     // vòng này, và mắt xích chưa thử vì còn cooldown đĩa (lastErrors còn trống).
-                    val earliest = links.indices
+                    val earliest = eligibleIndices()
                         .filter {
                             gateOf(it) != LinkGate.Dead &&
                                 (lastErrors[it] == null || failureClassOf(lastErrors[it]!!) == FailureClass.Temporary)
@@ -321,7 +321,7 @@ class FailoverChatModel(
                         .minOf { deadUntilMs[it] }
                     awaitCooldown(earliest - nowMs())
                     // Như trên: đã chờ đủ thì mắt xích tới hạn sớm nhất mở lại ngay vòng sau.
-                    links.indices.filter { deadUntilMs[it] in 1..earliest }.forEach { deadUntilMs[it] = 0L }
+                    eligibleIndices().filter { deadUntilMs[it] in 1..earliest }.forEach { deadUntilMs[it] = 0L }
                 }
                 Aggregate.AllAuth -> throw ModelError.AllKeysDead()
                 Aggregate.AllDaily -> throw ModelError.AllDailyQuotaExhausted()
@@ -345,7 +345,7 @@ class FailoverChatModel(
         var temporary = false
         var daily = false
         var permanent = false
-        for (i in links.indices) {
+        for (i in eligibleIndices()) {
             val cls = when {
                 gateOf(i) == LinkGate.Dead -> FailureClass.AuthDead
                 lastErrors[i] != null -> failureClassOf(lastErrors[i]!!)
@@ -380,6 +380,8 @@ class FailoverChatModel(
         onWait(wait)
         delayer(wait)
     }
+
+    private fun eligibleIndices(): List<Int> = links.indices.filter { callHints.simpleTask || it !in simpleOnlyLinks }
 
     private fun gateOf(i: Int): LinkGate = linkGates.getOrNull(i) ?: LinkGate.Ready
 
