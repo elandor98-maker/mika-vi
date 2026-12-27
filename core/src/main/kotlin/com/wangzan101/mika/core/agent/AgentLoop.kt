@@ -554,14 +554,6 @@ class AgentLoop(
             runCatching { (model as? RotatableChatModel)?.rotateAfterGiveUp() }
         }
         fun facts() = ReviewFacts(acted, paymentHandedOver || recorder.outwardActs > 0, recorder.lastChangeMark?.let { !tools.readSince(it) } == true)
-        // check_result đạt ở việc đơn giản: kết thúc ngay, bỏ lượt model cuối (3.59).
-        fun passedCheckAnswer(): String? {
-            val raw = history.asReversed().firstNotNullOfOrNull { m ->
-                m.parts.filterIsInstance<Part.ToolResult>().firstOrNull { it.content.contains("\"passed\":true") }?.content
-            } ?: return null
-            val checkpoint = Regex("\"checkpoint\":\"([^\"]+)\"").find(raw)?.groupValues?.get(1)
-            return "Dạ anh, em đã làm xong và kiểm kết quả đạt" + (checkpoint?.let { " ($it)" } ?: "") + ". Bằng chứng nằm ở các bước công cụ và check_result trong Diễn biến."
-        }
         media.clear()
         gapsNudged = false
         interruptedStep = 0
@@ -588,6 +580,14 @@ class AgentLoop(
             taskImages = opening?.images.orEmpty(), screens = opening?.details.orEmpty(),
         )
         val history = start.messages.toMutableList()
+        // check_result đạt ở việc đơn giản: kết thúc ngay, bỏ lượt model cuối (3.59).
+        fun passedCheckAnswer(): String? {
+            val raw = history.asReversed().firstNotNullOfOrNull { m ->
+                m.parts.filterIsInstance<Part.ToolResult>().firstOrNull { it.content.contains("\"passed\":true") }?.content
+            } ?: return null
+            val checkpoint = Regex("\"checkpoint\":\"([^\"]+)\"").find(raw)?.groupValues?.get(1)
+            return "Dạ anh, em đã làm xong và kiểm kết quả đạt" + (checkpoint?.let { " ($it)" } ?: "") + ". Bằng chứng nằm ở các bước công cụ và check_result trong Diễn biến."
+        }
         start.knowledge.filter { it.trial }.forEach { emit(RunEvent.State(now(), "knowledge_trial_used", it.name)) }
         // 链接只在 open_link 可用时给,且只放行真的给了模型的那几份
         if (flags.deepLinks) start.knowledge.forEach { if (it.links.isNotEmpty()) tools.allowLinks(it.links) }
