@@ -20,6 +20,24 @@ interface RotatableChatModel : ChatModel {
     fun rotateAfterGiveUp()
 }
 
+/**
+ * Gợi ý cho MỘT lượt gọi kế tiếp (Phòng AI 3.51): việc đơn giản lượt đầu ép gọi công cụ
+ * (tool_choice required/any) để nhà free không stream suy luận mãi không ra tool-call;
+ * việc đơn giản cũng hưởng trần stream ngắn + hedge sớm ở chuỗi nhà. Tầng gọi đặt trước
+ * mỗi lượt, chuỗi/lớp bọc truyền xuống từng mắt xích; nhà không nhận ép công cụ thì tự
+ * gửi lại không ép (fallback trong từng adapter).
+ */
+data class CallHints(
+    val forceToolCall: Boolean = false,
+    val simpleTask: Boolean = false,
+    /** Đo từng nhà trong lượt này: dòng tiếng Việt sẵn để ghi Diễn biến. */
+    val onProviderTiming: ((String) -> Unit)? = null,
+)
+
+interface HintedChatModel : ChatModel {
+    var callHints: CallHints
+}
+
 /** 支持逐段文字的模型；不支持的实现继续走 [ChatModel.complete]。 */
 interface StreamingChatModel : ChatModel {
     /** [onText] 收到的是本次请求已生成的可见文字全文；不包含模型私有思考或工具参数。 */

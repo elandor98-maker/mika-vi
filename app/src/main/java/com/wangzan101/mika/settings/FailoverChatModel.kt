@@ -1,6 +1,8 @@
 package com.wangzan101.mika.settings
 
+import com.wangzan101.mika.core.model.CallHints
 import com.wangzan101.mika.core.model.Capabilities
+import com.wangzan101.mika.core.model.HintedChatModel
 import com.wangzan101.mika.core.model.ChatModel
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.ModelError
@@ -81,7 +83,8 @@ class FailoverChatModel(
     private val raceProviders: Boolean = false,
     /** Đo từng nhà: (link, firstByteMs -1 nếu chưa, totalMs, có tool-call). */
     private val onTiming: (ServingLink, Long, Long, Boolean) -> Unit = { _, _, _, _ -> },
-) : StreamingChatModel, RotatableChatModel {
+) : StreamingChatModel, RotatableChatModel, HintedChatModel {
+    override var callHints: CallHints = CallHints()
     init {
         require(links.isNotEmpty()) { "Chuỗi dự phòng cần ít nhất một mô hình" }
     }
@@ -120,9 +123,10 @@ class FailoverChatModel(
     override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply =
         execute { i ->
             attemptStartMs[i] = nowMs(); firstByteMs.remove(i)
+            (links[i] as? HintedChatModel)?.callHints = callHints
             linkIds.getOrNull(i)?.let(onAttempt)
             try {
-                AttemptResult.Ok(withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else firstByteTimeoutMs) { links[i].complete(system, messages, tools) })
+                AttemptResult.Ok(withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else firstByteTimeoutMs) { links[i].complete(system, messages, tools) })
             } catch (e: IdleTimeoutException) {
                 // Key ì: quá lâu không có hồi âm → tính là lỗi hạ tầng (cooldown ngắn), chuyển mắt xích khác.
                 AttemptResult.Fail(ModelError.Network(), fatal = false)
@@ -145,9 +149,10 @@ class FailoverChatModel(
         val link = links[i]
         var emitted = false
         attemptStartMs[i] = nowMs(); firstByteMs.remove(i)
+        (links[i] as? HintedChatModel)?.callHints = callHints
         linkIds.getOrNull(i)?.let(onAttempt)
         try {
-            val reply = withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else STREAM_PROGRESS_CAP_MS) { bump ->
+            val reply = withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else STREAM_PROGRESS_CAP_MS) { bump ->
                 if (link is StreamingChatModel) {
                     link.completeStreaming(system, messages, tools) { text ->
                         if (!emitted) firstByteMs[i] = nowMs() - (attemptStartMs[i] ?: nowMs())
@@ -231,7 +236,7 @@ class FailoverChatModel(
                 val done = mutableListOf<Pair<Int, AttemptResult>>()
                 var lastLaunchMs = 0L
                 while (winner == null) {
-                    val canLaunch = nextIdx < pass.size && (deferred.none { it.isActive } || (raceProviders && nowMs() - lastLaunchMs >= HEDGE_MS))
+                    val canLaunch = nextIdx < pass.size && (deferred.none { it.isActive } || (raceProviders && nowMs() - lastLaunchMs >= if (callHints.simpleTask) SIMPLE_HEDGE_MS else HEDGE_MS))
                     if (canLaunch) {
                         val batch = if (raceProviders && pass.size >= 4) 3 else 1
                         repeat(minOf(batch, pass.size - nextIdx)) {
@@ -258,12 +263,19 @@ class FailoverChatModel(
                 when (r) {
                     is AttemptResult.Ok -> {
                         onWinner(i)
-                        linkIds.getOrNull(i)?.let { onTiming(it, firstByteMs[i] ?: -1L, nowMs() - startMs, r.reply.parts.any { part -> part is Part.ToolCall }) }
+                        linkIds.getOrNull(i)?.let { link ->
+                            val hasTool = r.reply.parts.any { part -> part is Part.ToolCall }
+                            onTiming(link, firstByteMs[i] ?: -1L, nowMs() - startMs, hasTool)
+                            callHints.onProviderTiming?.invoke(timingLine(link, firstByteMs[i] ?: -1L, nowMs() - startMs, hasTool, won = true))
+                        }
                         onServedLink(i, (nowMs() - startMs).coerceAtLeast(0L))
                         return r.reply
                     }
                     is AttemptResult.Fail -> {
-                        linkIds.getOrNull(i)?.let { onTiming(it, firstByteMs[i] ?: -1L, nowMs() - startMs, false) }
+                        linkIds.getOrNull(i)?.let { link ->
+                            onTiming(link, firstByteMs[i] ?: -1L, nowMs() - startMs, false)
+                            callHints.onProviderTiming?.invoke(timingLine(link, firstByteMs[i] ?: -1L, nowMs() - startMs, false, won = false))
+                        }
                         if (r.fatal) throw r.error
                         last = r.error
                         lastErrors[i] = r.error
@@ -461,7 +473,18 @@ class FailoverChatModel(
         return until
     }
 
+    /** Dòng đo từng nhà cho Diễn biến: chữ đầu/tổng/có gọi công cụ hay không, thắng hay bị cắt. */
+    private fun timingLine(link: ServingLink, firstByte: Long, totalMs: Long, hasTool: Boolean, won: Boolean): String {
+        fun sec(ms: Long) = if (ms < 0) "chưa ra chữ" else "%.1f giây".format(java.util.Locale.US, ms / 1000.0).replace('.', ',')
+        return "Nhà ${link.providerName} (${link.model}): chữ đầu ${sec(firstByte)} · tổng ${sec(totalMs)} · " +
+            (if (hasTool) "có gọi công cụ" else "không gọi công cụ") + if (won) " · nhà thắng giữ đầu hàng" else " · đã xoay nhà khác"
+    }
+
     companion object {
+        /** Việc đơn giản: stream suy luận giữ quá trần này không ra tool-call thì cắt xoay nhà (3.51). */
+        const val SIMPLE_STREAM_CAP_MS = 20_000L
+        /** Việc đơn giản: hedge mở thêm cụm nhà sau chừng này chưa nhà thắng. */
+        const val SIMPLE_HEDGE_MS = 3_000L
         /** Nghẽn 35 giây chưa có hồi âm là đổi nhà/key ngay, không ngồi chờ một đường ì. */
         const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 12_000L
         /** Đã có chữ rồi im lặng 12 giây là đứt truyền, đổi đường ngay. */
@@ -518,7 +541,8 @@ class NeverStopChatModel(
     private val raceProviders: Boolean = false,
     /** Đo từng nhà: (link, firstByteMs -1 nếu chưa, totalMs, có tool-call). */
     private val onTiming: (ServingLink, Long, Long, Boolean) -> Unit = { _, _, _, _ -> },
-) : StreamingChatModel, RotatableChatModel {
+) : StreamingChatModel, RotatableChatModel, HintedChatModel {
+    override var callHints: CallHints = CallHints()
     /** Xoay nhà sau bỏ cuộc bằng chữ: chuyển thẳng xuống chuỗi đang chạy, không dựng lại chuỗi. */
     override fun rotateAfterGiveUp() {
         (current as? RotatableChatModel)?.rotateAfterGiveUp()
@@ -555,6 +579,7 @@ class NeverStopChatModel(
         while (true) {
             try {
                 val model = current ?: chain().also { current = it }
+                (model as? HintedChatModel)?.callHints = callHints
                 return call(model)
             } catch (e: ModelError.AllKeysDead) {
                 current = null

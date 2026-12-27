@@ -1,6 +1,8 @@
 package com.wangzan101.mika.settings
 
+import com.wangzan101.mika.core.model.CallHints
 import com.wangzan101.mika.core.model.Capabilities
+import com.wangzan101.mika.core.model.HintedChatModel
 import com.wangzan101.mika.core.model.ChatModel
 import com.wangzan101.mika.core.model.ListFailure
 import com.wangzan101.mika.core.model.ListedModel
@@ -2143,6 +2145,53 @@ class ProviderStoreTest {
         assertEquals(4, seen.size)
     }
 
+    // Nguyên văn lỗi 3.50 12:47 27/12: việc đơn giản Đồng hồ/Máy tính/test-346/check_result
+    // chạy 3 phút 17 giây, nhà free stream reasoning giữ trần 45s không ra tool-call.
+    // 3.51: việc đơn giản trần stream 20s cắt xoay nhà, ép tool-call lượt đầu truyền xuống
+    // từng nhà, đo từng nhà báo ra Diễn biến, nhà thắng có tool-call.
+    @Test fun simpleTaskCutsReasoningStreamAt20sForcesToolAndReportsTiming() = runTest {
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 128_000)
+        var slowHints: CallHints? = null
+        val slow = object : StreamingChatModel, HintedChatModel {
+            override var callHints: CallHints = CallHints()
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>) =
+                ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
+            override suspend fun completeStreaming(system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit): ModelReply {
+                slowHints = callHints
+                repeat(20) { delay(5_000); onText("suy luận ${it + 1}") }
+                return ModelReply(listOf(Part.Text("muộn")), StopReason.EndTurn, Usage(5, 5))
+            }
+        }
+        val fast = object : StreamingChatModel, HintedChatModel {
+            override var callHints: CallHints = CallHints()
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>) =
+                ModelReply(listOf(Part.ToolCall("1", "check_result", "{}")), StopReason.ToolUse, Usage(5, 5))
+            override suspend fun completeStreaming(system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit) =
+                complete(system, messages, tools)
+        }
+        val timing = mutableListOf<String>()
+        val model = FailoverChatModel(
+            listOf(slow, fast), nowMs = { testScheduler.currentTime },
+            linkIds = listOf(
+                ServingLink("slow", "Nhà chậm", 1, 1, "deepseek-v4"),
+                ServingLink("fast", "Nhà nhanh", 1, 1, "astra-6.2"),
+            ),
+        )
+        model.callHints = CallHints(forceToolCall = true, simpleTask = true, onProviderTiming = { timing += it })
+        val reply = model.completeStreaming(
+            "s", listOf(Message(com.wangzan101.mika.core.model.Role.User, listOf(Part.Text("Đồng hồ + Máy tính 13579+24680 + test-346.txt + check_result")), com.wangzan101.mika.core.model.Author.Mika))),
+            listOf(ToolSpec("check_result", "verify", "{}")),
+        ) {}
+        assertTrue(reply.parts.any { it is Part.ToolCall })
+        assertEquals(true, slowHints?.forceToolCall)
+        assertEquals(true, slowHints?.simpleTask)
+        assertTrue("cắt ở trần 20s, không giữ 45s: ${testScheduler.currentTime}", testScheduler.currentTime <= 21_000)
+        assertTrue(timing.any { it.contains("Nhà chậm") && it.contains("không gọi công cụ") })
+        assertTrue(timing.any { it.contains("Nhà nhanh") && it.contains("có gọi công cụ") && it.contains("nhà thắng") })
+    }
+
     @Test fun everyKeyCooldownIsCappedAtFiveSeconds() {
         assertEquals(5_000L, MAX_KEY_COOLDOWN_MS)
         assertEquals(5_000L, keyCooldownMs(ModelError.QuotaExceeded()))
@@ -2155,6 +2204,8 @@ class ProviderStoreTest {
         assertEquals(12_000L, FailoverChatModel.DEFAULT_FIRST_BYTE_TIMEOUT_MS)
         assertEquals(12_000L, FailoverChatModel.DEFAULT_STREAM_IDLE_TIMEOUT_MS)
         assertEquals(45_000L, FailoverChatModel.STREAM_PROGRESS_CAP_MS)
+        assertEquals(20_000L, FailoverChatModel.SIMPLE_STREAM_CAP_MS)
+        assertEquals(3_000L, FailoverChatModel.SIMPLE_HEDGE_MS)
     }
 
     private class FakeModel(override val capabilities: Capabilities) : ChatModel {

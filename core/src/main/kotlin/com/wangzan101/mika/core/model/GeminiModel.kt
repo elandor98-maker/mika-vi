@@ -40,14 +40,21 @@ class GeminiModel(
     private val maxOutputTokens: Int? = null,
     /** 用户选的思考档位;null 不发,`none` 尽量关掉思考,其余作为 `thinkingConfig.thinkingLevel` 发出。 */
     private val reasoningEffort: String? = null,
-) : StreamingChatModel {
+) : StreamingChatModel, HintedChatModel {
+    override var callHints: CallHints = CallHints()
+    @Volatile private var toolChoiceRejected = false
     override val name: String get() = model
     private val endpoint = baseUrl.trimEnd('/') + "/v1beta/models/$model:generateContent"
     private val streamEndpoint = baseUrl.trimEnd('/') + "/v1beta/models/$model:streamGenerateContent?alt=sse"
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
-        val (status, retryAfter, text) = HttpSupport.execute(http, request(system, messages, tools, stream = false))
+        var (status, retryAfter, text) = HttpSupport.execute(http, request(system, messages, tools, stream = false))
+        if (status == 400 && text.contains("toolConfig", ignoreCase = true) && !toolChoiceRejected) {
+            toolChoiceRejected = true
+            val retry = HttpSupport.execute(http, request(system, messages, tools, stream = false))
+            status = retry.status; retryAfter = retry.retryAfter; text = retry.body
+        }
         if (status !in 200..299) throw mapError(status, retryAfter, text)
         return parse(text)
     }
@@ -56,7 +63,12 @@ class GeminiModel(
         system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit,
     ): ModelReply {
         val stream = GeminiStream(onText, ::parse, ::parseUsage)
-        val (status, retryAfter, text) = HttpSupport.stream(http, request(system, messages, tools, stream = true), stream::accept)
+        var (status, retryAfter, text) = HttpSupport.stream(http, request(system, messages, tools, stream = true), stream::accept)
+        if (status == 400 && text.contains("toolConfig", ignoreCase = true) && !toolChoiceRejected) {
+            toolChoiceRejected = true
+            val retry = HttpSupport.stream(http, request(system, messages, tools, stream = true), stream::accept)
+            status = retry.status; retryAfter = retry.retryAfter; text = retry.body
+        }
         if (status !in 200..299) throw mapError(status, retryAfter, text)
         if (text.isNotEmpty()) return parse(text).also { reply ->
             reply.parts.filterIsInstance<Part.Text>().joinToString("") { it.text }.takeIf(String::isNotEmpty)?.let(onText)
@@ -72,11 +84,16 @@ class GeminiModel(
             if (systemText.isNotBlank()) putJsonObject("systemInstruction") {
                 putJsonArray("parts") { add(buildJsonObject { put("text", systemText) }) }
             }
-            if (tools.isNotEmpty()) put("tools", buildJsonArray {
-                add(buildJsonObject {
-                    put("functionDeclarations", buildJsonArray { tools.forEach { add(toolJson(it)) } })
+            if (tools.isNotEmpty()) {
+                put("tools", buildJsonArray {
+                    add(buildJsonObject {
+                        put("functionDeclarations", buildJsonArray { tools.forEach { add(toolJson(it)) } })
+                    })
                 })
-            })
+                if (callHints.forceToolCall && !toolChoiceRejected) putJsonObject("toolConfig") {
+                    putJsonObject("functionCallingConfig") { put("mode", "ANY") }
+                }
+            }
             put("contents", buildContents(messages))
             if (maxOutputTokens != null || reasoningEffort != null) putJsonObject("generationConfig") {
                 maxOutputTokens?.let { put("maxOutputTokens", it) }

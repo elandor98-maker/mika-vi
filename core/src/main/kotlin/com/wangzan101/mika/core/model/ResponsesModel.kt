@@ -59,7 +59,9 @@ class ResponsesModel(
     /** null 使用服务端默认;服务端拒绝所选档位时照常报错,不悄悄换档重试。 */
     private val reasoningEffort: String? = null,
     private val accountLogin: String? = null,
-) : StreamingChatModel {
+) : StreamingChatModel, HintedChatModel {
+    override var callHints: CallHints = CallHints()
+    @Volatile private var toolChoiceRejected = false
     override val name: String get() = model
     private val endpoint = baseUrl.trim().trimEnd('/') + "/responses"
     private val json = Json { ignoreUnknownKeys = true }
@@ -87,6 +89,8 @@ class ResponsesModel(
                 status == 401 && token.refreshable && !fresh -> fresh = true
                 status == 400 && includeReasoning && (err?.param == "include" || text.contains("reasoning.encrypted_content")) ->
                     includeReasoning = false
+                status == 400 && text.contains("tool_choice", ignoreCase = true) && !toolChoiceRejected ->
+                    toolChoiceRejected = true
                 else -> throw httpError(status, retryAfter, text, err)
             }
         }
@@ -97,7 +101,10 @@ class ResponsesModel(
             put("model", model)
             if (system.isNotEmpty()) put("instructions", system)
             put("input", JsonArray(messages.flatMap(::serialize)))
-            if (tools.isNotEmpty()) putJsonArray("tools") { tools.forEach { add(toolJson(it)) } }
+            if (tools.isNotEmpty()) {
+                putJsonArray("tools") { tools.forEach { add(toolJson(it)) } }
+                if (callHints.forceToolCall && !toolChoiceRejected) put("tool_choice", "required")
+            }
             put("store", false)
             put("stream", true)
             reasoningEffort?.let { effort -> putJsonObject("reasoning") { put("effort", effort) } }

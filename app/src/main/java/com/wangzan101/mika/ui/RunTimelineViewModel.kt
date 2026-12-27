@@ -152,7 +152,7 @@ class RunTimelineViewModel(
 
     companion object {
         const val SAID_MAX = 80
-        private val MEANINGFUL_STATES = setOf("tools_escalated", "foreground_unknown_recovery", "network_recovery", "tool_call_as_text")
+        private val MEANINGFUL_STATES = setOf("tools_escalated", "foreground_unknown_recovery", "network_recovery", "tool_call_as_text", "provider_timing", "simple_overhead")
 
         /** 按步号归组;没有步号的事件(核查、确认、接管、障碍)挂在它之前最近的一步上。 */
         /** "Model gánh việc này: A" or "A → B" when the chain rotated mid-job. */
@@ -328,6 +328,8 @@ class RunTimelineViewModel(
             "tool_call_as_text" -> "Mô hình lỡ viết lệnh dạng chữ: đã nhắc gọi lại đúng cách"
             "task_progress_invalid" -> "Bản ghi tiến độ chưa hợp lệ: đã bỏ qua, việc vẫn chạy tiếp"
             "conversation_intent" -> "Đang trao đổi trực tiếp"
+            "provider_timing" -> detail
+            "simple_overhead" -> "Việc đơn giản: " + detail.replace("tools=", "số công cụ ").replace("overheadEstTokens=", "· ngữ cảnh ước ").replace("historyEstTokens=", "· lịch sử ước ").replace("totalEstTokens=", "· tổng ước ") + " token"
             else -> "Trạng thái: " + name.replace('_', ' ') + if (detail.isNotBlank()) " — " + humanSaid(detail) else ""
         }
 
@@ -336,6 +338,7 @@ class RunTimelineViewModel(
                 "Discuss" -> "Đang trao đổi"; "Read" -> "Đang đọc thông tin"; "Act" -> "Đang hành động"
                 else -> "Đang chuẩn bị"
             }
+            "provider_timing" -> "Đo từng nhà"
             "network_recovery" -> "Đang làm trong môi trường phụ, chờ mạng lại"
             "foreground_unknown_recovery" -> "Đang tự phục hồi màn hình"
             "unfinished_recovery" -> "Việc chưa xong, đang làm tiếp"

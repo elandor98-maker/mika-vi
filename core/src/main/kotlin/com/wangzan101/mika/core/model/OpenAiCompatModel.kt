@@ -41,7 +41,10 @@ class OpenAiCompatModel(
     private val headers: Map<String, String> = emptyMap(),
     /** 用户选的思考强度(`reasoning_effort`);null 不发。 */
     private val reasoningEffort: String? = null,
-) : StreamingChatModel {
+) : StreamingChatModel, HintedChatModel {
+    override var callHints: CallHints = CallHints()
+    /** Nhà đã từ chối tool_choice: không gửi nữa, prompt vẫn nhắc gọi công cụ. */
+    @Volatile private var toolChoiceRejected = false
     override val name: String get() = model
     private val endpoint = baseUrl.trimEnd('/') + "/chat/completions"
     private val declaredVia = ReasoningVia.ofField(reasoningField)
@@ -55,7 +58,11 @@ class OpenAiCompatModel(
     }
 
     override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
-        val response = HttpSupport.execute(http, request(system, messages, tools, stream = false))
+        var response = HttpSupport.execute(http, request(system, messages, tools, stream = false))
+        if (response.status == 400 && response.body.contains("tool_choice", ignoreCase = true) && !toolChoiceRejected) {
+            toolChoiceRejected = true
+            response = HttpSupport.execute(http, request(system, messages, tools, stream = false))
+        }
         val (status, retryAfter, text) = response
         if (status !in 200..299) throw mapError(status, retryAfter, text)
         // 有的兼容端点不守 OpenAI 的默认值:没让流式也照样回 SSE(本地、局域网上的自建服务常见)。按流读完再拼,别把 `data:` 当成坏 JSON。
@@ -70,6 +77,11 @@ class OpenAiCompatModel(
     ): ModelReply {
         var stream = OpenAiStream(onText, ::parseUsage, ::thinking)
         var response = HttpSupport.stream(http, request(system, messages, tools, stream = true), stream::accept)
+        if (response.status == 400 && response.body.contains("tool_choice", ignoreCase = true) && !toolChoiceRejected) {
+            toolChoiceRejected = true
+            stream = OpenAiStream(onText, ::parseUsage, ::thinking)
+            response = HttpSupport.stream(http, request(system, messages, tools, stream = true), stream::accept)
+        }
         if (response.status == 400 && response.body.contains("stream_options")) {
             // 一些兼容端点能流式生成，却没有用量选项。
             stream = OpenAiStream(onText, ::parseUsage, ::thinking)
@@ -98,7 +110,10 @@ class OpenAiCompatModel(
             val wire = listOf(buildJsonObject { put("role", "system"); put("content", system) }) +
                 messages.flatMap { serialize(it, replayReasoning) }
             put("messages", JsonArray(if (capabilities.promptCaching == PromptCaching.Explicit) withCacheMarks(wire) else wire))
-            if (tools.isNotEmpty()) putJsonArray("tools") { tools.forEach { add(toolJson(it)) } }
+            if (tools.isNotEmpty()) {
+                putJsonArray("tools") { tools.forEach { add(toolJson(it)) } }
+                if (callHints.forceToolCall && !toolChoiceRejected) put("tool_choice", "required")
+            }
             if (stream) {
                 put("stream", true)
                 if (includeUsage) putJsonObject("stream_options") { put("include_usage", true) }

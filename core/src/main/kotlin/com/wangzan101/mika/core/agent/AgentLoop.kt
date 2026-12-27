@@ -639,6 +639,12 @@ class AgentLoop(
             appendRuntimeState(history, place, labels, step)
             _state.value = TaskState.Running(step, note, progress = progressState())
             refreshOffer()
+            // Việc đơn giản: lượt đầu ép gọi công cụ, trần stream ngắn/hedge sớm (3.51);
+            // các lượt sau vẫn việc đơn giản (trần ngắn) nhưng không ép nữa để còn trả lời cuối.
+            caller.callHints = com.wangzan101.mika.core.model.CallHints(
+                forceToolCall = simpleTask && step == 1 && specs.isNotEmpty(),
+                simpleTask = simpleTask,
+            )
             var asked = now()
             val routed = try {
                 routedOrRedirect(inbox, history, specs, track, step, { asked = it }, previewFor(step))

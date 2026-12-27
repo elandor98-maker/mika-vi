@@ -48,7 +48,9 @@ class AnthropicModel(
      * null 是列表没说(档位来自别的列表写法),照档位发。
      */
     private val thinkingTypes: List<String>? = null,
-) : StreamingChatModel {
+) : StreamingChatModel, HintedChatModel {
+    override var callHints: CallHints = CallHints()
+    @Volatile private var toolChoiceRejected = false
     override val name: String get() = model
     private val endpoint = baseUrl.trimEnd('/') + "/v1/messages"
     /** 实际发出的 `thinking.type`:`adaptive`、`disabled`,或 null(不发)。 */
@@ -67,8 +69,13 @@ class AnthropicModel(
     private val staleThinking: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
-        val (status, retryAfter, text) = dropStaleThinking(messages) {
+        var (status, retryAfter, text) = dropStaleThinking(messages) {
             HttpSupport.execute(http, request(system, messages, tools, stream = false))
+        }
+        if (status == 400 && text.contains("tool_choice", ignoreCase = true) && !toolChoiceRejected) {
+            toolChoiceRejected = true
+            val retry = dropStaleThinking(messages) { HttpSupport.execute(http, request(system, messages, tools, stream = false)) }
+            status = retry.status; retryAfter = retry.retryAfter; text = retry.body
         }
         if (status !in 200..299) throw mapError(status, retryAfter, text)
         return parse(text)
@@ -79,8 +86,13 @@ class AnthropicModel(
     ): ModelReply {
         val stream = AnthropicStream(endpoint, onText, ::parseUsage)
         // 被拒的那次没有事件(不是 2xx 时 HttpSupport.stream 不调 accept),重发接着用这个 stream
-        val (status, retryAfter, text) = dropStaleThinking(messages) {
+        var (status, retryAfter, text) = dropStaleThinking(messages) {
             HttpSupport.stream(http, request(system, messages, tools, stream = true), stream::accept)
+        }
+        if (status == 400 && text.contains("tool_choice", ignoreCase = true) && !toolChoiceRejected) {
+            toolChoiceRejected = true
+            val retry = dropStaleThinking(messages) { HttpSupport.stream(http, request(system, messages, tools, stream = true), stream::accept) }
+            status = retry.status; retryAfter = retry.retryAfter; text = retry.body
         }
         if (status !in 200..299) throw mapError(status, retryAfter, text)
         if (text.isNotEmpty()) return parse(text).also { reply ->
@@ -122,9 +134,12 @@ class AnthropicModel(
                     put("type", "text"); put("text", systemText); put("cache_control", ephemeral)
                 })
             })
-            if (tools.isNotEmpty()) put("tools", buildJsonArray {
-                tools.forEachIndexed { i, t -> add(toolJson(t, last = i == tools.lastIndex)) }
-            })
+            if (tools.isNotEmpty()) {
+                put("tools", buildJsonArray {
+                    tools.forEachIndexed { i, t -> add(toolJson(t, last = i == tools.lastIndex)) }
+                })
+                if (callHints.forceToolCall && !toolChoiceRejected) putJsonObject("tool_choice") { put("type", "any") }
+            }
             put("messages", buildMessages(messages))
             when (thinkingType) {
                 "disabled" -> putJsonObject("thinking") { put("type", "disabled") }

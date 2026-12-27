@@ -2,7 +2,9 @@ package com.wangzan101.mika.core.agent
 
 import com.wangzan101.mika.core.trace.RunTrace
 import com.wangzan101.mika.core.action.ConfirmDecision
+import com.wangzan101.mika.core.model.CallHints
 import com.wangzan101.mika.core.model.ChatModel
+import com.wangzan101.mika.core.model.HintedChatModel
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.ModelError
 import com.wangzan101.mika.core.model.ModelReply
@@ -52,6 +54,9 @@ internal class ModelCaller(
 
     /** 本任务的系统提示词:开工时按发给模型的同一份工具列表拼([SystemPrompt.assemble]),任务内不变。 */
     var systemPrompt: String = ""
+
+    /** Gợi ý lượt gọi kế tiếp (việc đơn giản/ép công cụ lượt đầu), AgentLoop đặt trước mỗi bước. */
+    var callHints: CallHints = CallHints()
 
     /** 最近一次调用在成功那次请求之前花掉的时间(失败的请求、退避)。 */
     var lastRetryWaitMs = 0L
@@ -193,6 +198,9 @@ internal class ModelCaller(
                 if (tools.inlineScreen) tools.setVisibleObservations(visibleReads(sent.messages))
                 // 这一次之前花掉的(失败的请求、退避)都算重试等待
                 lastRetryWaitMs = now() - began
+                (using as? HintedChatModel)?.callHints = callHints.copy(onProviderTiming = { line ->
+                    emit(RunEvent.State(now(), "provider_timing", line))
+                })
                 suspend fun send(): ModelReply = if (onText == null) using.complete(systemPrompt, sent.messages, specs)
                     else if (using is StreamingChatModel) using.completeStreaming(systemPrompt, sent.messages, specs, onText)
                     else using.complete(systemPrompt, sent.messages, specs).also { result ->

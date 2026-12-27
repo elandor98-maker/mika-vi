@@ -1,6 +1,8 @@
 package com.wangzan101.mika.core.usage
 
+import com.wangzan101.mika.core.model.CallHints
 import com.wangzan101.mika.core.model.ChatModel
+import com.wangzan101.mika.core.model.HintedChatModel
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.ModelReply
 import com.wangzan101.mika.core.model.ModelRole
@@ -52,7 +54,10 @@ private open class MeteredModel(
     protected val source: UsageSource,
     protected val sink: UsageSink,
     private val beforeCall: (UsageSource) -> Unit,
-) : ChatModel {
+) : HintedChatModel {
+    override var callHints: CallHints
+        get() = (inner as? HintedChatModel)?.callHints ?: CallHints()
+        set(value) { (inner as? HintedChatModel)?.callHints = value }
     override val capabilities get() = inner.capabilities
     override val name: String get() = inner.name
 
