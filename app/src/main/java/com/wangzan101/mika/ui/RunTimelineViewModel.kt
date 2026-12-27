@@ -160,7 +160,7 @@ class RunTimelineViewModel(
             val models = events.filterIsInstance<RunEvent.ModelReply>()
                 .filter { it.acted }.mapNotNull { it.model?.trim()?.takeIf(String::isNotEmpty) }.distinct()
                 .ifEmpty { listOfNotNull(startedModel?.trim()?.takeIf(String::isNotEmpty)) }
-            val mode = events.filterIsInstance<RunEvent.State>().lastOrNull { it.kind == "reasoning_mode" }?.detail
+            val mode = events.filterIsInstance<RunEvent.State>().lastOrNull { it.name == "reasoning_mode" }?.detail
             return if (models.isEmpty()) "" else "Model gánh việc này: " + models.joinToString(" → ") + (mode?.let { " · $it" } ?: "")
         }
 
