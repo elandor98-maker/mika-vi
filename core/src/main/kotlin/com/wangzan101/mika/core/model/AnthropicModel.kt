@@ -139,7 +139,10 @@ class AnthropicModel(
                 put("tools", buildJsonArray {
                     tools.forEachIndexed { i, t -> add(toolJson(t, last = i == tools.lastIndex)) }
                 })
-                if (callHints.forceToolCall && !toolChoiceRejected) putJsonObject("tool_choice") { put("type", "any") }
+                if (callHints.forceToolCall && !toolChoiceRejected) putJsonObject("tool_choice") {
+                    val forced = callHints.forceToolName
+                    if (forced == null) put("type", "any") else { put("type", "tool"); put("name", forced) }
+                }
             }
             put("messages", buildMessages(messages))
             when (thinkingType) {
