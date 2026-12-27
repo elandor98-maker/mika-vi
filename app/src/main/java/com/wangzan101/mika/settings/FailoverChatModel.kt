@@ -126,7 +126,7 @@ class FailoverChatModel(
             (links[i] as? HintedChatModel)?.callHints = callHints
             linkIds.getOrNull(i)?.let(onAttempt)
             try {
-                AttemptResult.Ok(withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else firstByteTimeoutMs) { links[i].complete(system, messages, tools) })
+                AttemptResult.Ok(withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else firstByteTimeoutMs, firstByteMs = if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else streamIdleTimeoutMs) { links[i].complete(system, messages, tools) })
             } catch (e: IdleTimeoutException) {
                 // Key ì: quá lâu không có hồi âm → tính là lỗi hạ tầng (cooldown ngắn), chuyển mắt xích khác.
                 AttemptResult.Fail(ModelError.Network(), fatal = false)
@@ -152,7 +152,7 @@ class FailoverChatModel(
         (links[i] as? HintedChatModel)?.callHints = callHints
         linkIds.getOrNull(i)?.let(onAttempt)
         try {
-            val reply = withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else STREAM_PROGRESS_CAP_MS) { bump ->
+            val reply = withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else STREAM_PROGRESS_CAP_MS, firstByteMs = if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else streamIdleTimeoutMs) { bump ->
                 if (link is StreamingChatModel) {
                     link.completeStreaming(system, messages, tools) { text ->
                         if (!emitted) firstByteMs[i] = nowMs() - (attemptStartMs[i] ?: nowMs())
@@ -238,7 +238,7 @@ class FailoverChatModel(
                 while (winner == null) {
                     val canLaunch = nextIdx < pass.size && (deferred.none { it.isActive } || (raceProviders && nowMs() - lastLaunchMs >= if (callHints.simpleTask) SIMPLE_HEDGE_MS else HEDGE_MS))
                     if (canLaunch) {
-                        val batch = if (raceProviders && pass.size >= 4) 3 else 1
+                        val batch = when { raceProviders && callHints.simpleTask && callHints.forceToolCall -> pass.size - nextIdx; raceProviders && pass.size >= 4 -> 3; else -> 1 }
                         repeat(minOf(batch, pass.size - nextIdx)) {
                             val i = pass[nextIdx++]; starts[i] = nowMs()
                             deferred += async { i to attempt(i) }
@@ -250,7 +250,7 @@ class FailoverChatModel(
                         val r = d.await()
                         if (r !in done) {
                             done += r
-                            if (r.second is AttemptResult.Ok && winner == null) winner = r.first to (r.second as AttemptResult.Ok)
+                            if (r.second is AttemptResult.Ok && winner == null && (!callHints.forceToolCall || (r.second as AttemptResult.Ok).reply.parts.any { it is Part.ToolCall })) winner = r.first to (r.second as AttemptResult.Ok)
                         }
                     }
                     if (nextIdx >= pass.size && deferred.none { it.isActive }) break
@@ -262,6 +262,16 @@ class FailoverChatModel(
             for ((i, r, startMs) in resultsAll.sortedBy { if (it.second is AttemptResult.Fail) 0 else 1 }) { // fail truoc thang: bao chuyen nha dung
                 when (r) {
                     is AttemptResult.Ok -> {
+                        if (callHints.forceToolCall && r.reply.parts.none { it is Part.ToolCall }) {
+                            // Ép công cụ mà chỉ trả chữ/reasoning: không thắng, hạ nhà này xoay tiếp.
+                            linkIds.getOrNull(i)?.let { link ->
+                                onTiming(link, firstByteMs[i] ?: -1L, nowMs() - startMs, false)
+                                callHints.onProviderTiming?.invoke(timingLine(link, firstByteMs[i] ?: -1L, nowMs() - startMs, false, won = false))
+                            }
+                            val err = ModelError.BadResponse("Nhà không gọi công cụ ở lượt ép công cụ")
+                            last = err; lastErrors[i] = err; onFailedLink(i, err)
+                            continue
+                        }
                         onWinner(i)
                         linkIds.getOrNull(i)?.let { link ->
                             val hasTool = r.reply.parts.any { part -> part is Part.ToolCall }
@@ -398,7 +408,7 @@ class FailoverChatModel(
      * thật nó là thời gian thật, còn test thời gian ảo lái được bằng đồng hồ giả.
      * Hủy từ bên ngoài vẫn ném CancellationException như thường.
      */
-    private suspend fun <T> withIdleTimeout(hardCapMs: Long = Long.MAX_VALUE, block: suspend (bump: () -> Unit) -> T): T {
+    private suspend fun <T> withIdleTimeout(hardCapMs: Long = Long.MAX_VALUE, firstByteMs: Long = firstByteTimeoutMs, idleMs: Long = streamIdleTimeoutMs, block: suspend (bump: () -> Unit) -> T): T {
         val startedMs = nowMs()
         val lastActivityMs = AtomicLong(startedMs)
         val gotActivity = AtomicBoolean(false)
@@ -420,8 +430,8 @@ class FailoverChatModel(
                     // Chưa tiến triển: cắt 12s. Đã stream tiến triển: thêm thời gian tới trần rõ 45s,
                     // nhưng im lặng 12s vẫn cắt. Nhà thắng đua được giữ trọn lượt này.
                     val hardExceeded = elapsed >= hardCapMs
-                    val idleExceeded = if (gotActivity.get()) nowMs() - lastActivityMs.get() >= streamIdleTimeoutMs
-                        else elapsed >= firstByteTimeoutMs
+                    val idleExceeded = if (gotActivity.get()) nowMs() - lastActivityMs.get() >= idleMs
+                        else elapsed >= firstByteMs
                     if (hardExceeded || idleExceeded) {
                         timedOut.set(true)
                         work.cancel()
@@ -482,9 +492,11 @@ class FailoverChatModel(
 
     companion object {
         /** Việc đơn giản: stream suy luận giữ quá trần này không ra tool-call thì cắt xoay nhà (3.51). */
-        const val SIMPLE_STREAM_CAP_MS = 20_000L
+        const val SIMPLE_STREAM_CAP_MS = 14_000L
         /** Việc đơn giản: hedge mở thêm cụm nhà sau chừng này chưa nhà thắng. */
-        const val SIMPLE_HEDGE_MS = 3_000L
+        const val SIMPLE_HEDGE_MS = 2_000L
+        /** Việc đơn giản: 7 giây không chữ/tool thì cắt (reasoning stream không tính tiến triển). */
+        const val SIMPLE_FIRST_BYTE_MS = 7_000L
         /** Nghẽn 35 giây chưa có hồi âm là đổi nhà/key ngay, không ngồi chờ một đường ì. */
         const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 12_000L
         /** Đã có chữ rồi im lặng 12 giây là đứt truyền, đổi đường ngay. */

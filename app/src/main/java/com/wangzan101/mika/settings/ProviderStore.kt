@@ -521,6 +521,8 @@ class ProviderStore(
                         lastCheckedAtMs = (o["k"] as? JsonPrimitive)?.longOrNull ?: 0L,
                         lastFirstByteMs = (o["fb"] as? JsonPrimitive)?.longOrNull ?: -1L,
                         lastToolCallMs = (o["tc"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                        noToolCount = (o["nt"] as? JsonPrimitive)?.intOrNull ?: 0,
+                        lastNoToolAtMs = (o["ntt"] as? JsonPrimitive)?.longOrNull ?: 0L,
                     )
                 }.take(keys[pid]?.size ?: 0)
             }.filterValues { it.isNotEmpty() }
@@ -543,6 +545,8 @@ class ProviderStore(
                             if (s.lastCheckedAtMs > 0) put("k", s.lastCheckedAtMs)
                             if (s.lastFirstByteMs >= 0) put("fb", s.lastFirstByteMs)
                             if (s.lastToolCallMs > 0) put("tc", s.lastToolCallMs)
+                            if (s.noToolCount > 0) put("nt", s.noToolCount)
+                            if (s.lastNoToolAtMs > 0) put("ntt", s.lastNoToolAtMs)
                         }
                     }
                 }
@@ -1153,7 +1157,9 @@ class ProviderStore(
             },
             onTiming = { link, firstByteMs, totalMs, hasTool ->
                 updateKeyStatus(link.providerId, link.keyIndex) {
-                    it.copy(lastFirstByteMs = firstByteMs, lastToolCallMs = if (hasTool) totalMs else it.lastToolCallMs)
+                    it.copy(lastFirstByteMs = firstByteMs, lastToolCallMs = if (hasTool) totalMs else it.lastToolCallMs,
+                        noToolCount = if (hasTool) 0 else if (totalMs >= 7_000L) it.noToolCount + 1 else it.noToolCount,
+                        lastNoToolAtMs = if (!hasTool && totalMs >= 7_000L) System.currentTimeMillis() else it.lastNoToolAtMs)
                 }
             },
             onFailed = ::noteKeyFailed,

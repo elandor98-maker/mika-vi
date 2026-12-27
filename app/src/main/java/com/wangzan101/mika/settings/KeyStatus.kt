@@ -55,6 +55,9 @@ data class KeyLinkStatus(
     /** Đo từng nhà 3.50: ms tới chữ đầu / tới tool-call lượt gần nhất; -1/0 = chưa đo. */
     val lastFirstByteMs: Long = -1L,
     val lastToolCallMs: Long = 0L,
+    /** 3.52: số lần stream/reasoning không ra tool-call + lần gần nhất — hạ xuống cuối hàng. */
+    val noToolCount: Int = 0,
+    val lastNoToolAtMs: Long = 0L,
 )
 
 /** Hạng khôn của model theo tên: Astra 6.3 > 6.2 > DeepSeek V4.1/V4 > Claude mạnh > còn lại. */
@@ -94,6 +97,10 @@ fun keyScore(status: KeyLinkStatus?, model: String): Double {
         }
     } else if (s.failCount > 0) score -= 30.0
     if (s.lastErrorKind == "Network" || s.lastErrorKind == "StreamCut") score -= 25.0
+    // 3.52: nhà stream reasoning không ra tool-call bị hạ mạnh; ra tool-call nhanh lên đầu.
+    if (s.noToolCount > 0) score -= minOf(50.0, s.noToolCount * 10.0)
+    if (s.lastNoToolAtMs > 0 && System.currentTimeMillis() - s.lastNoToolAtMs < 1_800_000L) score -= 70.0
+    if (s.lastToolCallMs in 1..10_000L) score += 40.0 else if (s.lastToolCallMs in 10_001..20_000L) score += 20.0
     if (s.lastErrorKind == "Auth" || s.lastErrorKind == "SignInExpired") score -= 200.0
     return score
 }

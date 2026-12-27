@@ -2187,9 +2187,31 @@ class ProviderStoreTest {
         assertTrue(reply.parts.any { it is Part.ToolCall })
         assertEquals(true, slowHints?.forceToolCall)
         assertEquals(true, slowHints?.simpleTask)
-        assertTrue("cắt ở trần 20s, không giữ 45s: ${testScheduler.currentTime}", testScheduler.currentTime <= 21_000)
+        assertTrue("cắt ở trần 14s, không giữ 45s: ${testScheduler.currentTime}", testScheduler.currentTime <= 15_000)
         assertTrue(timing.any { it.contains("Nhà chậm") && it.contains("không gọi công cụ") })
         assertTrue(timing.any { it.contains("Nhà nhanh") && it.contains("có gọi công cụ") && it.contains("nhà thắng") })
+    }
+
+    // 3.52 nguyên văn lỗi 3.51: nhà trả chữ/reasoning nhanh không được thắng lượt ép công cụ;
+    // chỉ nhà ra tool-call mới thắng, nhà không tool bị ghi đo để hạ hàng.
+    @Test fun forcedToolTextOnlyDoesNotWinRace() = runTest {
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 128_000, reasoning = false)
+        fun fake(reply: ModelReply, delayMs: Long) = object : StreamingChatModel {
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply { delay(delayMs); return reply }
+            override suspend fun completeStreaming(system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit) = complete(system, messages, tools)
+        }
+        val textOnly = fake(ModelReply(listOf(Part.Text("đang suy luận")), StopReason.EndTurn, Usage(1, 1)), 100)
+        val tool = fake(ModelReply(listOf(Part.ToolCall("1", "check_result", "{}")), StopReason.ToolUse, Usage(1, 1)), 2_000)
+        val timing = mutableListOf<String>()
+        val model = FailoverChatModel(listOf(textOnly, tool), nowMs = { testScheduler.currentTime }, raceProviders = true,
+            linkIds = listOf(ServingLink("a", "Inferaft", 1, 1, "deepseek-v4"), ServingLink("b", "Nhà tool", 1, 1, "astra-6.2")))
+        model.callHints = CallHints(forceToolCall = true, simpleTask = true, onProviderTiming = { timing += it })
+        val reply = model.completeStreaming("s", emptyList(), listOf(ToolSpec("check_result", "verify", "{}"))) {}
+        assertTrue(reply.parts.any { it is Part.ToolCall })
+        assertTrue(timing.any { it.contains("Inferaft") && it.contains("không gọi công cụ") })
+        assertTrue(keyScore(KeyLinkStatus(noToolCount = 3, lastNoToolAtMs = System.currentTimeMillis()), "deepseek-v4") <
+            keyScore(KeyLinkStatus(lastToolCallMs = 5_000), "deepseek-v4"))
     }
 
     @Test fun everyKeyCooldownIsCappedAtFiveSeconds() {
@@ -2204,8 +2226,9 @@ class ProviderStoreTest {
         assertEquals(12_000L, FailoverChatModel.DEFAULT_FIRST_BYTE_TIMEOUT_MS)
         assertEquals(12_000L, FailoverChatModel.DEFAULT_STREAM_IDLE_TIMEOUT_MS)
         assertEquals(45_000L, FailoverChatModel.STREAM_PROGRESS_CAP_MS)
-        assertEquals(20_000L, FailoverChatModel.SIMPLE_STREAM_CAP_MS)
-        assertEquals(3_000L, FailoverChatModel.SIMPLE_HEDGE_MS)
+        assertEquals(14_000L, FailoverChatModel.SIMPLE_STREAM_CAP_MS)
+        assertEquals(2_000L, FailoverChatModel.SIMPLE_HEDGE_MS)
+        assertEquals(7_000L, FailoverChatModel.SIMPLE_FIRST_BYTE_MS)
     }
 
     private class FakeModel(override val capabilities: Capabilities) : ChatModel {
