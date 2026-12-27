@@ -29,6 +29,7 @@ interface RotatableChatModel : ChatModel {
  */
 data class CallHints(
     val forceToolCall: Boolean = false,
+    val forceToolName: String? = null,
     val simpleTask: Boolean = false,
     /** Tự chọn mức (anh chốt 27/12): việc đơn giản reasoning thấp trả nhanh; việc khó/kẹt tối đa. */
     val fastReasoning: Boolean = false,
