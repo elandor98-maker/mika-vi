@@ -113,7 +113,12 @@ class OpenAiCompatModel(
             put("messages", JsonArray(if (capabilities.promptCaching == PromptCaching.Explicit) withCacheMarks(wire) else wire))
             if (tools.isNotEmpty()) {
                 putJsonArray("tools") { tools.forEach { add(toolJson(it)) } }
-                if (callHints.forceToolCall && !toolChoiceRejected) put("tool_choice", "required")
+                if (callHints.forceToolCall && !toolChoiceRejected) {
+                    val forced = callHints.forceToolName
+                    if (forced == null) put("tool_choice", "required") else putJsonObject("tool_choice") {
+                        put("type", "function"); putJsonObject("function") { put("name", forced) }
+                    }
+                }
             }
             if (stream) {
                 put("stream", true)
