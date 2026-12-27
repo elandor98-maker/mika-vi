@@ -653,6 +653,7 @@ class AgentLoop(
                 if (fastReasoning) "nhanh (mức thấp)" else "suy luận cao (tối đa)"))
             caller.callHints = com.wangzan101.mika.core.model.CallHints(
                 forceToolCall = simpleTask && step <= 6 && specs.isNotEmpty(),
+                forceToolName = if (simpleTask && step == 1 && specs.any { it.name == DO_STEPS_TOOL }) DO_STEPS_TOOL else null,
                 simpleTask = simpleTask,
                 fastReasoning = fastReasoning,
             )
