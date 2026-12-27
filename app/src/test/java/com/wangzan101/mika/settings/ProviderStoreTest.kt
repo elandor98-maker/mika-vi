@@ -2119,6 +2119,30 @@ class ProviderStoreTest {
         assertEquals(listOf(1, 2, 2), attempts)
     }
 
+    @Test fun keyScoreRanksRealAgentLatencyFirst() {
+        val fast = KeyLinkStatus(servedCount = 5, failCount = 0, servedLatencyMs = 20_000)
+        val slowElite = KeyLinkStatus(servedCount = 5, failCount = 0, servedLatencyMs = 400_000)
+        assertTrue(keyScore(fast, "deepseek-v4") > keyScore(slowElite, "gpt-6.3-astra"))
+    }
+
+    @Test fun toolStreamWithProgressGetsUpTo45Seconds() = runTest {
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = true)
+        val progressing = object : StreamingChatModel {
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>) =
+                ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
+            override suspend fun completeStreaming(system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit): ModelReply {
+                repeat(4) { delay(10_000); onText("tiến triển ${it + 1}") }
+                return ModelReply(listOf(Part.Text("xong")), StopReason.EndTurn, Usage(5, 5))
+            }
+        }
+        val model = FailoverChatModel(listOf(progressing), nowMs = { testScheduler.currentTime })
+        val seen = mutableListOf<String>()
+        val reply = model.completeStreaming("s", emptyList(), listOf(ToolSpec("check_result", "verify", "{}"))) { seen += it }
+        assertEquals(Usage(5, 5), reply.usage)
+        assertEquals(4, seen.size)
+    }
+
     @Test fun everyKeyCooldownIsCappedAtFiveSeconds() {
         assertEquals(5_000L, MAX_KEY_COOLDOWN_MS)
         assertEquals(5_000L, keyCooldownMs(ModelError.QuotaExceeded()))
@@ -2130,6 +2154,7 @@ class ProviderStoreTest {
         assertEquals(5_000L, FailoverChatModel.MAX_WAIT_MS)
         assertEquals(12_000L, FailoverChatModel.DEFAULT_FIRST_BYTE_TIMEOUT_MS)
         assertEquals(12_000L, FailoverChatModel.DEFAULT_STREAM_IDLE_TIMEOUT_MS)
+        assertEquals(45_000L, FailoverChatModel.STREAM_PROGRESS_CAP_MS)
     }
 
     private class FakeModel(override val capabilities: Capabilities) : ChatModel {

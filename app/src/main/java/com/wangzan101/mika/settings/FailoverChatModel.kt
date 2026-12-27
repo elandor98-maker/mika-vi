@@ -128,17 +128,25 @@ class FailoverChatModel(
 
     override suspend fun completeStreaming(
         system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit,
-    ): ModelReply = execute { i ->
+    ): ModelReply {
+        // Đua nhiều nhà: giữ chữ từng nhà riêng, chỉ nhà thắng mới phát ra màn hình.
+        val buffered = java.util.concurrent.ConcurrentHashMap<Int, StringBuilder>()
+        fun emit(i: Int, text: String) {
+            if (!raceProviders) { onText(text); return }
+            if (text.isEmpty()) buffered[i]?.setLength(0)
+            else buffered.getOrPut(i) { StringBuilder() }.append(text)
+        }
+        return execute(onWinner = { i -> buffered[i]?.toString()?.takeIf { it.isNotEmpty() }?.let(onText) }) { i ->
         val link = links[i]
         var emitted = false
         linkIds.getOrNull(i)?.let(onAttempt)
         try {
-            val reply = withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else firstByteTimeoutMs) { bump ->
+            val reply = withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else STREAM_PROGRESS_CAP_MS) { bump ->
                 if (link is StreamingChatModel) {
                     link.completeStreaming(system, messages, tools) { text ->
                         emitted = true
                         bump()
-                        onText(text)
+                        emit(i, text)
                     }
                 } else {
                     val r = link.complete(system, messages, tools)
@@ -146,7 +154,7 @@ class FailoverChatModel(
                         .takeIf { it.isNotEmpty() }?.let { text ->
                             emitted = true
                             bump()
-                            onText(text)
+                            emit(i, text)
                         }
                     r
                 }
@@ -157,15 +165,16 @@ class FailoverChatModel(
             // xoay mắt xích khác được: đã phát chữ thì xoá nháp trên màn hình trước (onText rỗng)
             // để câu trả lời của mắt xích kế không chồng lên đoạn dở (anh chốt 23/12/2026:
             // timeout/key lỗi không bao giờ dừng tác vụ chờ bấm tay).
-            if (emitted) onText("")
+            if (emitted) emit(i, "")
             val err = if (emitted) ModelError.StreamCut() else ModelError.Network()
             AttemptResult.Fail(err, fatal = false)
         } catch (e: ModelError) {
             // Kể cả đã phát chữ: lỗi key/auth/hết lượt/thượng nguồn vẫn xoay key khác + thử lại;
             // xoá nháp dở trước để không in trùng hai câu trả lời.
             val worthy = e.isFailoverWorthy()
-            if (emitted && worthy) onText("")
+            if (emitted && worthy) emit(i, "")
             AttemptResult.Fail(e, fatal = !worthy)
+        }
         }
     }
 
@@ -184,7 +193,7 @@ class FailoverChatModel(
      * Chế độ [neverStop]: vòng lại sau khi chờ cooldown nếu vẫn còn mắt xích chỉ bị chặn tạm thời;
      * chỉ ném lỗi khi mọi key đều chết / hết lượt ngày / lỗi vĩnh viễn khác.
      */
-    private suspend fun execute(attempt: suspend (Int) -> AttemptResult): ModelReply {
+    private suspend fun execute(onWinner: (Int) -> Unit = {}, attempt: suspend (Int) -> AttemptResult): ModelReply {
         val lastErrors = arrayOfNulls<ModelError>(links.size)
         var last: ModelError? = null
         var failedPasses = 0
@@ -230,6 +239,7 @@ class FailoverChatModel(
                 for ((i, r) in results) {
                     when (r) {
                         is AttemptResult.Ok -> {
+                            onWinner(i)
                             onServedLink(i, (nowMs() - (starts[i] ?: nowMs())).coerceAtLeast(0L))
                             return r.reply
                         }
@@ -373,9 +383,13 @@ class FailoverChatModel(
                     if (!work.isActive) break
                     // Trần cứng: chữ lắt nhắt không reset vô hạn; quá firstByte mà chưa xong
                     // một lượt gọi dùng được thì xoay nhà (đo thật 27/12: ~30s/nhà).
-                    val hardExceeded = nowMs() - startedMs >= hardCapMs
-                    val limitMs = if (gotActivity.get()) streamIdleTimeoutMs else firstByteTimeoutMs
-                    if (hardExceeded || nowMs() - lastActivityMs.get() >= limitMs) {
+                    val elapsed = nowMs() - startedMs
+                    // Chưa tiến triển: cắt 12s. Đã stream tiến triển: thêm thời gian tới trần rõ 45s,
+                    // nhưng im lặng 12s vẫn cắt. Nhà thắng đua được giữ trọn lượt này.
+                    val hardExceeded = elapsed >= hardCapMs
+                    val idleExceeded = if (gotActivity.get()) nowMs() - lastActivityMs.get() >= streamIdleTimeoutMs
+                        else elapsed >= firstByteTimeoutMs
+                    if (hardExceeded || idleExceeded) {
                         timedOut.set(true)
                         work.cancel()
                         break
@@ -431,6 +445,8 @@ class FailoverChatModel(
         const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 12_000L
         /** Đã có chữ rồi im lặng 12 giây là đứt truyền, đổi đường ngay. */
         const val DEFAULT_STREAM_IDLE_TIMEOUT_MS = 12_000L
+        /** Lượt công cụ đã stream tiến triển được chạy tới trần này; chưa tiến triển vẫn cắt 12 giây. */
+        const val STREAM_PROGRESS_CAP_MS = 45_000L
         /** Mỗi lần chờ khi vòng lại: 0,5–5 giây, xoay key ngay, hết key vòng tiếp. */
         const val MIN_WAIT_MS = 500L
         const val MAX_WAIT_MS = MAX_KEY_COOLDOWN_MS

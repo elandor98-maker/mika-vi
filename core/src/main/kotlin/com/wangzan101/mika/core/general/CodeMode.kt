@@ -63,7 +63,8 @@ object CodeMode {
         val before = chars(offer)
         if (offer.size <= maxTools) return Filtered(offer, before, before)
         val ranked = offer.sortedByDescending { score(task, it) }
-        val keep = ranked.take(maxTools).map { it.name }.toSet() + ALWAYS
+        // Trần là trần thật: ALWAYS đã điểm cao nên nằm trong top, không cộng vượt maxTools.
+        val keep = ranked.take(maxTools).map { it.name }.toSet()
         val specs = offer.filter { it.name in keep }
         return Filtered(specs, before, chars(specs))
     }

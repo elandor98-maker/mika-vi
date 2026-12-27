@@ -18,7 +18,7 @@ class CodeModeTest {
         val names = out.specs.map { it.name }
         assertTrue("search_tools" in names && "execute_tool" in names && "check_result" in names)
         assertTrue("phone_launch_app" in names)
-        assertTrue(out.specs.size < offer.size)
+        assertTrue(out.specs.size <= 8)
         assertTrue(out.afterChars < out.beforeChars)
         assertTrue(out.savedEstTokens > 0)
     }

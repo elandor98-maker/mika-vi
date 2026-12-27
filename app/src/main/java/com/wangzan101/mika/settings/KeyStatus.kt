@@ -75,14 +75,22 @@ fun modelTierScore(model: String): Int {
  * giữ điểm nền để được thử, key sập nhiều/từ từ bị đẩy xuống cuối hàng (không loại bỏ).
  */
 fun keyScore(status: KeyLinkStatus?, model: String): Double {
-    var score = modelTierScore(model).toDouble()
-    val s = status ?: return score
+    // Xếp theo độ trễ lượt agent THẬT trước (27/12): nhà nhanh thắng nhà hạng cao mà ì.
+    var score = modelTierScore(model) * 0.3
+    val s = status ?: return score + 20.0 // chưa đo: giữa hàng để được thử
     val total = s.servedCount + s.failCount
-    if (total > 0) score += (s.servedCount.toDouble() / total) * 30.0 - 15.0
+    if (total > 0) score += (s.servedCount.toDouble() / total) * 40.0 - 20.0
     if (s.servedCount > 0) {
         val avgSec = s.servedLatencyMs.toDouble() / s.servedCount / 1000.0
-        score += (20.0 - avgSec).coerceIn(-10.0, 15.0)
-    }
+        score += when {
+            avgSec <= 5.0 -> 80.0
+            avgSec <= 12.0 -> 55.0
+            avgSec <= 30.0 -> 25.0
+            avgSec <= 60.0 -> 0.0
+            else -> -40.0
+        }
+    } else if (s.failCount > 0) score -= 30.0
+    if (s.lastErrorKind == "Network" || s.lastErrorKind == "StreamCut") score -= 25.0
     if (s.lastErrorKind == "Auth" || s.lastErrorKind == "SignInExpired") score -= 200.0
     return score
 }

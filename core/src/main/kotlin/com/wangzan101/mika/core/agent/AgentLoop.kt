@@ -500,13 +500,18 @@ class AgentLoop(
             val rawOffer = tools.offeredNow(listOfNotNull(batchSpec)).filter(::keep)
                 .filter { spec -> !reducedTools || tools.index[spec.name]?.capability !in QuickChat.REDUCED_OUT_CAPABILITIES }
             // Cloudflare Code Mode: chỉ phát schema liên quan việc + search/execute, đo token tiết kiệm.
-            val filtered = CodeMode.filter(task, rawOffer, maxTools = if (simpleTask) 12 else 24)
+            val filtered = CodeMode.filter(task, rawOffer, maxTools = if (simpleTask) 8 else 24)
             val offer = filtered.specs
             if (filtered.savedEstTokens > 0) emit(RunEvent.State(now(), "code_mode_filter",
                 "tools ${rawOffer.size}->${offer.size} schemaChars ${filtered.beforeChars}->${filtered.afterChars} savedEstTokens=${filtered.savedEstTokens}"))
             if (offer == specs) return
             specs = offer
-            caller.systemPrompt = SystemPrompt.assemble(basePrompt, tools.promptSections(specs))
+            caller.systemPrompt = if (simpleTask) SystemPrompt.compactIdentity()
+                else SystemPrompt.assemble(basePrompt, tools.promptSections(specs))
+            if (simpleTask) {
+                val overheadChars = caller.systemPrompt.length + specs.sumOf { it.name.length + it.description.length + it.parametersJsonSchema.length }
+                emit(RunEvent.State(now(), "simple_overhead", "tools=${specs.size} overheadEstTokens=${(overheadChars + 3) / 4}"))
+            }
             (tools.expanded - openGroups).forEach { emit(RunEvent.State(now(), "tools_opened", it)) }
             openGroups = tools.expanded
         }

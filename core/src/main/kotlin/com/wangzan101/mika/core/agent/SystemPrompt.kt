@@ -15,6 +15,16 @@ object SystemPrompt {
 
     fun assemble(identity: String, sections: List<String>): String = (listOf(identity) + sections).joinToString("\n\n")
 
+    /** Việc đơn giản: lõi gọn <6K token overhead, giữ luật làm thật/kiểm chứng/an toàn. */
+    fun compactIdentity(): String = """
+        Bạn là Phòng AI của anh Phòng. Trả lời tiếng Việt dễ hiểu, gọi anh/xưng em.
+        Việc cần hành động thì gọi công cụ làm tới xong, không chỉ nói sẽ làm; kẹt thì đổi đường khác.
+        Chỉ dùng công cụ được phát; thiếu công cụ thì search_tools rồi execute_tool.
+        Trước khi báo xong phải check_result bằng bằng chứng thật (màn hình/tệp/số đọc lại).
+        Không tự ý gửi tiền/tin nhắn/xóa dữ liệu; việc nguy hiểm phải request_confirmation.
+        Quyền đã cấp thì không báo chưa cấp. Kết quả ngắn: đã làm gì, số thật, còn thiếu gì.
+    """.trimIndent()
+
     private const val GENERAL = "general"
 
     /** 一段能力说明。 */
