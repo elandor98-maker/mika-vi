@@ -203,18 +203,40 @@ class FailoverChatModel(
                 continue
             }
             val pass = if (neverStop) due else due.ifEmpty { order }
-            for (i in pass) {
-                val attemptStart = nowMs()
-                when (val r = attempt(i)) {
-                    is AttemptResult.Ok -> {
-                        onServedLink(i, (nowMs() - attemptStart).coerceAtLeast(0L))
-                        return r.reply
+            // Đua 3 nhà Sống đầu song song (27/12): xoay tuần tự mỗi nhà 12s làm việc
+            // đơn giản mất nhiều phút; nhà nào xong trước thắng, hủy nhà còn lại.
+            for (chunk in pass.chunked(if (neverStop) 3 else 1)) {
+                val starts = chunk.associateWith { nowMs() }
+                val results = coroutineScope {
+                    val deferred = chunk.map { i -> async { i to attempt(i) } }
+                    val done = mutableListOf<Pair<Int, AttemptResult>>()
+                    var winner: Pair<Int, AttemptResult.Ok>? = null
+                    while (deferred.any { it.isActive } && winner == null) {
+                        delay(50)
+                        deferred.filter { it.isCompleted }.forEach { d ->
+                            val r = d.await()
+                            if (r !in done) {
+                                done += r
+                                if (r.second is AttemptResult.Ok) winner = r.first to (r.second as AttemptResult.Ok)
+                            }
+                        }
                     }
-                    is AttemptResult.Fail -> {
-                        if (r.fatal) throw r.error
-                        last = r.error
-                        lastErrors[i] = r.error
-                        onFailedLink(i, r.error)
+                    deferred.forEach { if (it.isActive) it.cancel() }
+                    if (winner != null) listOf(winner!!.first to (winner!!.second as AttemptResult)) + done.filter { it.first != winner!!.first }
+                    else done
+                }
+                for ((i, r) in results) {
+                    when (r) {
+                        is AttemptResult.Ok -> {
+                            onServedLink(i, (nowMs() - (starts[i] ?: nowMs())).coerceAtLeast(0L))
+                            return r.reply
+                        }
+                        is AttemptResult.Fail -> {
+                            if (r.fatal) throw r.error
+                            last = r.error
+                            lastErrors[i] = r.error
+                            onFailedLink(i, r.error)
+                        }
                     }
                 }
             }

@@ -466,8 +466,8 @@ class AgentLoop(
         // 上次没读出记忆文件(密钥库一时不可用)就再读一次;还读不出就这次不带记忆
         // 产品路径用 Auto:记忆总量装得下就全量注入(不漏检索),装不下才退回检索
         val block = memory?.takeIf { it.reloadIfNeeded() }?.let {
-            MemoryContext.build(it.items.value, task, priorTurns.lastOrNull()?.userText, tools.legacy::rewrite,
-                mode = if (simpleTask) MemoryContext.Mode.Relevant else MemoryContext.Mode.Auto)
+            MemoryContext.build(com.wangzan101.mika.core.memory.ContextCompartments.filter(it.items.value, task), task, priorTurns.lastOrNull()?.userText, tools.legacy::rewrite,
+                mode = MemoryContext.Mode.Relevant)
         }
         if (block?.message != null) {
             usedMemory = block.usedIds
@@ -561,7 +561,7 @@ class AgentLoop(
                 // 之前几轮读到的东西查得到时说一句(只在有记过运行的轮次、提供了 history_read 时)
                 if (tools.definitions().any { it.name == HISTORY_READ }) Feedback.format("history_hint", "turns" to prior) else prior
             },
-            memory = listOfNotNull(ProfileContext.render(profileSnapshot), block?.message).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
+            memory = listOfNotNull(com.wangzan101.mika.core.memory.ContextCompartments.index(task), ProfileContext.render(profileSnapshot), block?.message).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
             channel = if (knowledge != null) channelLine(matched) else null,
             knowledge = matched, knowledgeNote = toolsNote(tools.scriptsOffered()), withLinks = flags.deepLinks,
             skillsIndex = index,
