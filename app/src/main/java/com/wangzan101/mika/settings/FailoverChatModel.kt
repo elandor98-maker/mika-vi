@@ -259,7 +259,7 @@ class FailoverChatModel(
                 val ordered = if (winner != null) listOf(winner!!.first to (winner!!.second as AttemptResult)) + done.filter { it.first != winner!!.first } else done
                 ordered.map { (i, r) -> Triple(i, r, starts[i] ?: nowMs()) }
             }
-            for ((i, r, startMs) in resultsAll.sortedBy { if (it.second is AttemptResult.Fail) 0 else 1 }) { // fail truoc thang: bao chuyen nha dung
+            for ((i, r, startMs) in resultsAll.sortedBy { when { it.second is AttemptResult.Fail -> 0; (it.second as AttemptResult.Ok).reply.parts.none { p -> p is Part.ToolCall } -> 1; else -> 2 } }) { // fail/khong-tool truoc thang: ghi do + ha hang roi moi tra nha thang
                 when (r) {
                     is AttemptResult.Ok -> {
                         if (callHints.forceToolCall && r.reply.parts.none { it is Part.ToolCall }) {
