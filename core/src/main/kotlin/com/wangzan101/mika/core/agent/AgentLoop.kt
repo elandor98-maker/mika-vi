@@ -499,6 +499,7 @@ class AgentLoop(
         // để cả schema lẫn đoạn prompt của điện thoại/sandbox/root đều không được phát.
         fun refreshOffer() {
             val rawOffer = tools.offeredNow(listOfNotNull(batchSpec)).filter(::keep)
+                .filter { spec -> !simpleTask || spec.name !in setOf("phone_list_apps", CodeMode.SEARCH_TOOL) }
                 .filter { spec -> !reducedTools || tools.index[spec.name]?.capability !in QuickChat.REDUCED_OUT_CAPABILITIES }
             // Cloudflare Code Mode: chỉ phát schema liên quan việc + search/execute, đo token tiết kiệm.
             val filtered = CodeMode.filter(task, rawOffer, maxTools = if (simpleTask) 12 else 24, always = if (simpleTask) CodeMode.SIMPLE_ALWAYS else CodeMode.ALWAYS_SET)
@@ -643,11 +644,11 @@ class AgentLoop(
             // các lượt sau vẫn việc đơn giản (trần ngắn) nhưng không ép nữa để còn trả lời cuối.
             // Tự chọn mức suy luận (anh chốt 27/12/2026): đơn giản = thấp/nhanh;
             // khó (dài) hoặc đơn giản mà quá 4 bước chưa xong (kẹt/sai) = tối đa.
-            val fastReasoning = simpleTask && step <= 4
-            if (step == 1 || (simpleTask && step == 5)) emit(RunEvent.State(now(), "reasoning_mode",
+            val fastReasoning = simpleTask && step <= 10
+            if (step == 1 || (simpleTask && step == 11)) emit(RunEvent.State(now(), "reasoning_mode",
                 if (fastReasoning) "nhanh (mức thấp)" else "suy luận cao (tối đa)"))
             caller.callHints = com.wangzan101.mika.core.model.CallHints(
-                forceToolCall = simpleTask && step == 1 && specs.isNotEmpty(),
+                forceToolCall = simpleTask && step <= 6 && specs.isNotEmpty(),
                 simpleTask = simpleTask,
                 fastReasoning = fastReasoning,
             )
