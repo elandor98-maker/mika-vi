@@ -75,6 +75,7 @@ internal object CheckResult : AgentTool {
     override val risk = Risk.Read
     override val logged = true
     override val offScreen = true
+    override val batchable = true
     override val def = ToolDef(
         "check_result", Prompts.tool("check_result"),
         mapOf(

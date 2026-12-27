@@ -165,6 +165,7 @@ class BatchRunner(
                 exec.changed?.let { put("changed", it) }
                 effectKind(c)?.let { put("effect", it) }
                 (c["verification"] as? JsonPrimitive)?.let { put("verification", it) }
+                listOf("passed", "metCount", "totalCount", "checkpoint").forEach { k -> (c[k] as? JsonPrimitive)?.let { put(k, it) } }
                 reason?.let { put("error", it) }
                 if (waited != null && !waited.met) s.until?.let { untilFields(it).forEach { (k, v) -> put(k, v) } }
                 waited?.let { w ->

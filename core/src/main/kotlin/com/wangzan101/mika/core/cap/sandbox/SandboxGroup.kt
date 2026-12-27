@@ -117,6 +117,7 @@ internal object WriteFile : SandboxTool {
     override val risk = Risk.Write
     override val logged = true
     override val wideTarget = true
+    override val batchable = true
     override val def = ToolDef("write_file",
         Prompts.tool("write_file"),
         mapOf(

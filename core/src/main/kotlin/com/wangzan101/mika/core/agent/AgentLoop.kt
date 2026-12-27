@@ -554,6 +554,14 @@ class AgentLoop(
             runCatching { (model as? RotatableChatModel)?.rotateAfterGiveUp() }
         }
         fun facts() = ReviewFacts(acted, paymentHandedOver || recorder.outwardActs > 0, recorder.lastChangeMark?.let { !tools.readSince(it) } == true)
+        // check_result đạt ở việc đơn giản: kết thúc ngay, bỏ lượt model cuối (3.59).
+        fun passedCheckAnswer(): String? {
+            val raw = history.asReversed().firstNotNullOfOrNull { m ->
+                m.parts.filterIsInstance<Part.ToolResult>().firstOrNull { it.content.contains("\"passed\":true") }?.content
+            } ?: return null
+            val checkpoint = Regex("\"checkpoint\":\"([^\"]+)\"").find(raw)?.groupValues?.get(1)
+            return "Dạ anh, em đã làm xong và kiểm kết quả đạt" + (checkpoint?.let { " ($it)" } ?: "") + ". Bằng chứng nằm ở các bước công cụ và check_result trong Diễn biến."
+        }
         media.clear()
         gapsNudged = false
         interruptedStep = 0
@@ -897,7 +905,9 @@ class AgentLoop(
                         stuckAdvice(v, typed)
                     })
                 if (end != null) return end
-                if (completion.complete) return finalTurn(task, history, specs, step + 1, labels, place, recorder, facts(), inbox, Closeout.Completed, completion)
+                if (simpleTask) passedCheckAnswer()?.let { return TaskState.Succeeded(it, verified = true) }
+                if (completion.complete) return if (simpleTask) TaskState.Succeeded("Dạ anh, em đã làm xong đủ điều kiện: " + completion.criteria.joinToString("; "), verified = true)
+                    else finalTurn(task, history, specs, step + 1, labels, place, recorder, facts(), inbox, Closeout.Completed, completion)
                 continue
             }
 
@@ -1034,7 +1044,10 @@ class AgentLoop(
                 // 同一份知识不会重复注入
                 is KnowledgeLookup.Site -> if (visitedSites.add(lookup.host)) knowledge?.byDomain(lookup.host).let { injectKnowledge(history, it) }
             }
-            if (completion.complete) return finalTurn(task, history, specs, step + 1, labels, place, recorder, facts(), inbox, Closeout.Completed, completion)
+            if (simpleTask && verb == Verb.CheckResult && exec.content["passed"] == JsonPrimitive(true))
+                passedCheckAnswer()?.let { return TaskState.Succeeded(it, verified = true) }
+            if (completion.complete) return if (simpleTask) TaskState.Succeeded("Dạ anh, em đã làm xong đủ điều kiện: " + completion.criteria.joinToString("; "), verified = true)
+                else finalTurn(task, history, specs, step + 1, labels, place, recorder, facts(), inbox, Closeout.Completed, completion)
             if (noNewData) return finalTurn(task, history, specs, step + 1, labels, place, recorder, facts(), inbox, Closeout.NoNewData, completion)
         }
         appendSteers(history, inbox)
