@@ -92,7 +92,10 @@ class GeminiModel(
                     })
                 })
                 if (callHints.forceToolCall && !toolChoiceRejected) putJsonObject("toolConfig") {
-                    putJsonObject("functionCallingConfig") { put("mode", "ANY") }
+                    putJsonObject("functionCallingConfig") {
+                        put("mode", "ANY")
+                        callHints.forceToolName?.let { put("allowedFunctionNames", buildJsonArray { add(JsonPrimitive(it)) }) }
+                    }
                 }
             }
             put("contents", buildContents(messages))
