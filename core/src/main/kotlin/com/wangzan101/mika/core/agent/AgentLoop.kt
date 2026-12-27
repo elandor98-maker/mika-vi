@@ -1,5 +1,8 @@
 package com.wangzan101.mika.core.agent
 
+// 3.61: viec don gian chi phat enum batch toi thieu, giam schema/token de nha nhanh ra lenh som.
+private val SIMPLE_BATCH_TOOLS = setOf("phone_launch_app","phone_list_elements","phone_tap","phone_type_text","phone_wait","phone_back","write_file","read_file","check_result")
+
 import com.wangzan101.mika.core.trace.RunTrace
 import com.wangzan101.mika.core.guard.OperationGuards
 import com.wangzan101.mika.core.guard.GuardVerdict
@@ -447,7 +450,7 @@ class AgentLoop(
         // 之前的轮次只作参考,放在本次任务之前; trần cứng ngân sách lịch sử áp ở đây (v3.3):
         // bỏ lượt cũ nhất trước, luôn giữ lượt mới nhất — dưới ngân sách thì y nguyên như trước
         val simpleTask = task.length <= 400
-        val context = Conversation.context(Conversation.cappedTurns(priorTurns), maxTurns = if (simpleTask) 1 else 5, maxTokens = if (simpleTask) 300 else 2_500)
+        val context = Conversation.context(Conversation.cappedTurns(priorTurns), maxTurns = if (simpleTask) 0 else 5, maxTokens = if (simpleTask) 0 else 2_500)
         // Phân loại việc cho đường tăng tốc (v3.3; chỉ khi [quickChat] bật): việc không đụng vào
         // điện thoại thì ở vòng lặp đầy đủ cũng chỉ nhận bộ công cụ rút gọn (xem refreshOffer);
         // model nói phải hành động thật thì leo thang mở lại toàn bộ (xem chỗ tools_escalated).
@@ -469,7 +472,7 @@ class AgentLoop(
             MemoryContext.build(com.wangzan101.mika.core.memory.ContextCompartments.filter(it.items.value, task), task, priorTurns.lastOrNull()?.userText, tools.legacy::rewrite,
                 mode = MemoryContext.Mode.Relevant)
         }
-        val blockMsg = if (simpleTask) block?.message?.take(1200) else block?.message
+        val blockMsg = if (simpleTask) null else block?.message // 3.61 viec don gian khong nap ky uc
         if (block?.message != null) {
             usedMemory = block.usedIds
             memory?.markUsed(block.usedIds)
@@ -485,7 +488,7 @@ class AgentLoop(
         // 开局预先展开:上一轮用过的组,和这次的话一定用得上的(见 ToolDispatcher.preload)
         tools.preload(task, priorTurns.lastOrNull()?.groups.orEmpty()).forEach { emit(RunEvent.State(now(), "tools_preloaded", it)) }
         var openGroups = tools.expanded
-        val batchSpec = BatchRunner.spec(tools.batchable()).takeIf { flags.batchSteps }
+        val batchSpec = BatchRunner.spec(if (simpleTask) tools.batchable().filter { it in SIMPLE_BATCH_TOOLS } else tools.batchable()).takeIf { flags.batchSteps }
         fun keep(s: ToolSpec): Boolean {
             val verb = tools.verb(s.name)
             return (confirmations != null || verb != Verb.RequestConfirmation) && (memory != null || verb !in MEMORY_VERBS)
@@ -502,7 +505,7 @@ class AgentLoop(
                 .filter { spec -> !simpleTask || spec.name !in setOf("phone_list_apps", CodeMode.SEARCH_TOOL, CodeMode.EXECUTE_TOOL) }
                 .filter { spec -> !reducedTools || tools.index[spec.name]?.capability !in QuickChat.REDUCED_OUT_CAPABILITIES }
             // Cloudflare Code Mode: chỉ phát schema liên quan việc + search/execute, đo token tiết kiệm.
-            val filtered = CodeMode.filter(task, rawOffer, maxTools = if (simpleTask) 12 else 24, always = if (simpleTask) CodeMode.SIMPLE_ALWAYS else CodeMode.ALWAYS_SET)
+            val filtered = CodeMode.filter(task, rawOffer, maxTools = if (simpleTask) 3 else 24, always = if (simpleTask) CodeMode.SIMPLE_ALWAYS else CodeMode.ALWAYS_SET)
             val offer = filtered.specs
             if (filtered.savedEstTokens > 0) emit(RunEvent.State(now(), "code_mode_filter",
                 "tools ${rawOffer.size}->${offer.size} schemaChars ${filtered.beforeChars}->${filtered.afterChars} savedEstTokens=${filtered.savedEstTokens}"))

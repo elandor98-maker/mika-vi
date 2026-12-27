@@ -83,6 +83,8 @@ class FailoverChatModel(
     private val raceProviders: Boolean = false,
     /** Đo từng nhà: (link, firstByteMs -1 nếu chưa, totalMs, có tool-call). */
     private val onTiming: (ServingLink, Long, Long, Boolean) -> Unit = { _, _, _, _ -> },
+    /** 3.61: nha nhe nhanh (Groq gpt-oss) chi dua viec don gian muc thap; viec kho khong dung. */
+    private val simpleOnlyLinks: Set<Int> = emptySet(),
 ) : StreamingChatModel, RotatableChatModel, HintedChatModel {
     override var callHints: CallHints = CallHints()
     init {
@@ -390,10 +392,11 @@ class FailoverChatModel(
         val ready = mutableListOf<Int>()
         val cooling = mutableListOf<Int>()
         for (i in links.indices) {
+            if (i in simpleOnlyLinks && !callHints.simpleTask) continue
             if (gateOf(i) == LinkGate.Dead) continue
             if (gateOf(i) == LinkGate.Ready && now >= deadUntilMs[i]) ready += i else cooling += i
         }
-        val ordered = ready + cooling
+        val ordered = if (callHints.simpleTask) ready.sortedByDescending { it in simpleOnlyLinks } + cooling else ready + cooling
         // Nhà thắng lượt trước giữ đầu hàng lượt sau (3.50), trừ khi đang cooldown/dead.
         return if (lastServedIndex in ready) listOf(lastServedIndex) + ordered.filter { it != lastServedIndex } else ordered
     }
