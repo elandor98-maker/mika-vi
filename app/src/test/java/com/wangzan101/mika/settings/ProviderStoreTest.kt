@@ -2150,7 +2150,7 @@ class ProviderStoreTest {
     // 3.51: việc đơn giản trần stream 20s cắt xoay nhà, ép tool-call lượt đầu truyền xuống
     // từng nhà, đo từng nhà báo ra Diễn biến, nhà thắng có tool-call.
     @Test fun simpleTaskCutsReasoningStreamAt20sForcesToolAndReportsTiming() = runTest {
-        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 128_000)
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 128_000, reasoning = false)
         var slowHints: CallHints? = null
         val slow = object : StreamingChatModel, HintedChatModel {
             override var callHints: CallHints = CallHints()
@@ -2181,7 +2181,7 @@ class ProviderStoreTest {
         )
         model.callHints = CallHints(forceToolCall = true, simpleTask = true, onProviderTiming = { timing += it })
         val reply = model.completeStreaming(
-            "s", listOf(Message(com.wangzan101.mika.core.model.Role.User, listOf(Part.Text("Đồng hồ + Máy tính 13579+24680 + test-346.txt + check_result")), com.wangzan101.mika.core.model.Author.Mika))),
+            "s", listOf(Message(com.wangzan101.mika.core.model.Role.User, listOf(Part.Text("Đồng hồ + Máy tính 13579+24680 + test-346.txt + check_result")), com.wangzan101.mika.core.model.Author.User)),
             listOf(ToolSpec("check_result", "verify", "{}")),
         ) {}
         assertTrue(reply.parts.any { it is Part.ToolCall })
