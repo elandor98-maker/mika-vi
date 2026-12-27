@@ -501,7 +501,7 @@ class FailoverChatModel(
         /** Việc đơn giản: 7 giây không chữ/tool thì cắt (reasoning stream không tính tiến triển). */
         const val SIMPLE_FIRST_BYTE_MS = 7_000L
         /** Việc đơn giản: 2 nhà đầu hàng được chạy dài chờ reasoning xong ra tool-call (3.53). */
-        const val SIMPLE_LONG_LANE_MS = 75_000L
+        const val SIMPLE_LONG_LANE_MS = 35_000L
         /** Nghẽn 35 giây chưa có hồi âm là đổi nhà/key ngay, không ngồi chờ một đường ì. */
         const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 12_000L
         /** Đã có chữ rồi im lặng 12 giây là đứt truyền, đổi đường ngay. */
