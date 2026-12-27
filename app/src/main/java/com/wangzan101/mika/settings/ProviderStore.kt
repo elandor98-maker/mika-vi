@@ -1141,7 +1141,7 @@ class ProviderStore(
             linkCooldownUntilMs = built.map { cooldownUntilFor(it.third, it.second) },
             neverStop = role == ModelRole.Main,
             raceProviders = role == ModelRole.Main,
-            simpleOnlyLinks = if (role == ModelRole.Main) built.indices.filter { !isEliteMainModel(built[it].third.model) }.toSet() else emptySet(),
+            simpleOnlyLinks = if (role == ModelRole.Main) built.indices.filter { isFastLightModel(built[it].third.model) }.toSet() else emptySet(),
             onAttempt = { link ->
                 if (role == ModelRole.Main) {
                     _chainWaitNote.value = null
@@ -1241,7 +1241,7 @@ class ProviderStore(
             if (cfg.providerId in seenProviders) continue
             // Lọc rác chuỗi CHÍNH (anh chốt 25/12/2026): mắt xích dự phòng chỉ Astra 6.2+ /
             // DeepSeek V4; Groq gpt-oss, Nemotron, Gemma... không được chạy thay model chính.
-            if (role == ModelRole.Main && !isEliteMainModel(cfg.model) && r != ModelRole.Light) continue // 3.61 nha nhe nhanh chi viec don gian
+            if (role == ModelRole.Main && !isEliteMainModel(cfg.model) && !(r == ModelRole.Light && isFastLightModel(cfg.model))) continue // 3.61 nha nhe nhanh chi viec don gian
             if (cfg.kind != ProviderConfig.Kind.ChatGpt && cfg.kind != ProviderConfig.Kind.Xai &&
                 apiKey(cfg.id).isNullOrBlank()
             ) continue
@@ -2026,6 +2026,9 @@ class ProviderStore(
             val m = model.lowercase()
             return "gpt-6.3-astra" in m || "gpt-6.2-astra" in m || "deepseek-v4" in m || "deepseek-flash" in m
         }
+
+        /** Nha nhe nhanh da do that (Groq gpt-oss ~3 giay): chi dua viec don gian muc thap 3.61. */
+        internal fun isFastLightModel(model: String): Boolean = "gpt-oss" in model.lowercase()
 
         internal val OPENROUTER_FAN_OUT: List<Pair<String, String>> = listOf(
             "nvidia/nemotron-3-ultra-550b-a55b:free" to "OpenRouter · Nemotron",
