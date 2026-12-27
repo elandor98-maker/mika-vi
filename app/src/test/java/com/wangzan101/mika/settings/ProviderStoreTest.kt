@@ -2228,7 +2228,8 @@ class ProviderStoreTest {
         assertEquals(14_000L, FailoverChatModel.SIMPLE_STREAM_CAP_MS)
         assertEquals(2_000L, FailoverChatModel.SIMPLE_HEDGE_MS)
         assertEquals(7_000L, FailoverChatModel.SIMPLE_FIRST_BYTE_MS)
-        assertEquals(35_000L, FailoverChatModel.SIMPLE_LONG_LANE_MS)
+        assertEquals(120_000L, FailoverChatModel.SIMPLE_LONG_LANE_MS)
+        assertEquals(60_000L, FailoverChatModel.SIMPLE_RACE_IDLE_MS)
     }
 
     private class FakeModel(override val capabilities: Capabilities) : ChatModel {

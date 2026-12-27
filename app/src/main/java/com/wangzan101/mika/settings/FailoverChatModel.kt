@@ -103,7 +103,7 @@ class FailoverChatModel(
     @Volatile private var lastServedIndex = -1
     private val attemptStartMs = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     @Volatile private var passRanks: Map<Int, Int> = emptyMap()
-    private fun longLane(i: Int) = callHints.simpleTask && (passRanks[i] ?: 99) < 2
+    private fun longLane(i: Int) = callHints.simpleTask && callHints.forceToolCall // 3.60: dua MOI nha muc thap song song, nha ra batch truoc thang, nha cham bi huy
     private val firstByteMs = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
     /**
@@ -128,7 +128,7 @@ class FailoverChatModel(
             (links[i] as? HintedChatModel)?.callHints = callHints
             linkIds.getOrNull(i)?.let(onAttempt)
             try {
-                AttemptResult.Ok(withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else firstByteTimeoutMs, firstByteMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else streamIdleTimeoutMs) { links[i].complete(system, messages, tools) })
+                AttemptResult.Ok(withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else firstByteTimeoutMs, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else streamIdleTimeoutMs) { links[i].complete(system, messages, tools) })
             } catch (e: IdleTimeoutException) {
                 // Key ì: quá lâu không có hồi âm → tính là lỗi hạ tầng (cooldown ngắn), chuyển mắt xích khác.
                 AttemptResult.Fail(ModelError.Network(), fatal = false)
@@ -154,7 +154,7 @@ class FailoverChatModel(
         (links[i] as? HintedChatModel)?.callHints = callHints
         linkIds.getOrNull(i)?.let(onAttempt)
         try {
-            val reply = withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else STREAM_PROGRESS_CAP_MS, firstByteMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else streamIdleTimeoutMs) { bump ->
+            val reply = withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else STREAM_PROGRESS_CAP_MS, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else streamIdleTimeoutMs) { bump ->
                 if (link is StreamingChatModel) {
                     link.completeStreaming(system, messages, tools) { text ->
                         if (!emitted) firstByteMs[i] = nowMs() - (attemptStartMs[i] ?: nowMs())
@@ -500,8 +500,10 @@ class FailoverChatModel(
         const val SIMPLE_HEDGE_MS = 2_000L
         /** Việc đơn giản: 7 giây không chữ/tool thì cắt (reasoning stream không tính tiến triển). */
         const val SIMPLE_FIRST_BYTE_MS = 7_000L
-        /** Việc đơn giản: 2 nhà đầu hàng được chạy dài chờ reasoning xong ra tool-call (3.53). */
-        const val SIMPLE_LONG_LANE_MS = 35_000L
+        /** 3.60: đua MỌI nhà mức thấp song song tới trần này, nhà ra batch/tool-call trước thắng, nhà chậm bị hủy ngay khi có nhà thắng. */
+        const val SIMPLE_LONG_LANE_MS = 120_000L
+        /** 3.60: nhà đua im lặng quá lâu này (không chữ đầu/không tiến triển) thì cắt, không giữ nhà chết. */
+        const val SIMPLE_RACE_IDLE_MS = 60_000L
         /** Nghẽn 35 giây chưa có hồi âm là đổi nhà/key ngay, không ngồi chờ một đường ì. */
         const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 12_000L
         /** Đã có chữ rồi im lặng 12 giây là đứt truyền, đổi đường ngay. */
