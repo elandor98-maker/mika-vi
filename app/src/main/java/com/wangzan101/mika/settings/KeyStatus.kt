@@ -195,10 +195,14 @@ enum class LinkGate { Ready, Cooling, Dead }
 
 /** Ánh xạ thuần: trạng thái đã lưu của một key + mốc hiện tại → cổng của mắt xích tương ứng. */
 fun linkGateOf(status: KeyLinkStatus?, nowMs: Long): LinkGate = when {
-    status == null -> LinkGate.Ready
+    // Chỉ nhà preflight Sống (đã kiểm, không lỗi) mới đi đầu; chưa kiểm để sau,
+    // hết lượt/cooldown sau nữa, chết xác thực loại hẳn (27/12/2026).
+    status == null -> LinkGate.Cooling
     status.lastErrorKind == "Auth" || status.lastErrorKind == "SignInExpired" -> LinkGate.Dead
     status.cooldownUntilMs > nowMs -> LinkGate.Cooling
-    else -> LinkGate.Ready
+    status.lastCheckedAtMs > 0L && status.lastErrorKind == null -> LinkGate.Ready
+    status.servedCount > 0 && status.lastErrorKind == null -> LinkGate.Ready
+    else -> LinkGate.Cooling
 }
 
 /**

@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -738,8 +739,12 @@ fun ChatWithDrawer(
                     )
                 }
                 // 删掉的对话当场不列,不等后台删完
-                val sections = remember(all, current, others, canSwitch, deleted) {
-                    drawerSections(all.filter { it.id !in deleted }, current, others.filter { it !in deleted }, vm::runningGoal, canSwitch, System.currentTimeMillis(), runningSubtitle = vm::runningSubtitle)
+                var tick by remember(open) { mutableLongStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(open, running, others) {
+                    while (open && (running || others.isNotEmpty())) { delay(1_000); tick = System.currentTimeMillis() }
+                }
+                val sections = remember(all, current, others, canSwitch, deleted, tick) {
+                    drawerSections(all.filter { it.id !in deleted }, current, others.filter { it !in deleted }, vm::runningGoal, canSwitch, tick, runningSubtitle = vm::runningSubtitle)
                 }
                 ChatDrawer(
                     check, sections, canSwitch,

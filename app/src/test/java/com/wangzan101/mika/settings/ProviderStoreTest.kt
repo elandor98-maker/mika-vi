@@ -2000,6 +2000,40 @@ class ProviderStoreTest {
         assertEquals(listOf("đoạn đầu", "", "xong"), shown)
     }
 
+    @Test fun onlyPreflightAliveGoesFirst() {
+        val now = 1_000_000L
+        assertEquals(LinkGate.Ready, linkGateOf(KeyLinkStatus(lastCheckedAtMs = now - 1_000), now))
+        assertEquals(LinkGate.Cooling, linkGateOf(null, now))
+        assertEquals(LinkGate.Cooling, linkGateOf(KeyLinkStatus(lastErrorKind = "QuotaExceeded", cooldownUntilMs = now + 5_000), now))
+        assertEquals(LinkGate.Dead, linkGateOf(KeyLinkStatus(lastErrorKind = "Auth"), now))
+    }
+
+    @Test fun tricklingTextStillCutAt12Seconds() = runTest {
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
+        val attempts = mutableListOf<Int>()
+        val trickle = object : StreamingChatModel {
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>) =
+                ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))
+            override suspend fun completeStreaming(system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit): ModelReply {
+                attempts += 1
+                repeat(10) { delay(5_000); onText("chữ lắt nhắt $it") }
+                return ModelReply(emptyList(), StopReason.EndTurn, Usage(9, 9))
+            }
+        }
+        val fast = object : ChatModel {
+            override val capabilities: Capabilities = caps
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+                attempts += 2
+                return ModelReply(listOf(Part.Text("xong")), StopReason.EndTurn, Usage(3, 2))
+            }
+        }
+        val model = FailoverChatModel(listOf(trickle, fast), nowMs = { testScheduler.currentTime })
+        assertEquals(Usage(3, 2), model.completeStreaming("s", emptyList(), emptyList()) {}.usage)
+        assertEquals(listOf(1, 2), attempts)
+        assertTrue(testScheduler.currentTime <= 13_000)
+    }
+
     @Test fun rebuiltChainRespectsDiskCooldownCappedAtFiveSeconds() = runTest {
         val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
         var clock = 1_000_000L

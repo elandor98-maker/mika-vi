@@ -1789,7 +1789,8 @@ class ChatViewModel(
         val now = clock()
         val ran = if (ex.startedAt > 0) " · đã chạy " + RunTimelineViewModel.duration((now - ex.startedAt).coerceAtLeast(0)) else ""
         val lastAt = ex.steps.maxOfOrNull { it.lastAtMs } ?: 0L
-        val stuck = if (lastAt > 0 && now - lastAt > 30_000) " · kẹt " + RunTimelineViewModel.duration(now - lastAt) + " chưa tiến triển" else ""
+        val stuckAt = if (lastAt > 0) lastAt else ex.startedAt
+        val stuck = if (stuckAt > 0) " · kẹt " + RunTimelineViewModel.duration((now - stuckAt).coerceAtLeast(0)) + " chưa tiến triển" else " · kẹt 0 giây chưa tiến triển"
         return step + ran + stuck
     }
 

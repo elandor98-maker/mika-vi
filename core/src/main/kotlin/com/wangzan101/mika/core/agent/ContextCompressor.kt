@@ -149,7 +149,28 @@ class ContextCompressor(
             chosen = c
             if (tokens(c.messages) <= target) break
         }
-        if (tokens(chosen.messages) > window) chosen = chosen.copy(messages = HistoryPruner.shrinkOversized(chosen.messages) { tokens(it) <= window })
+        val hardCap = minOf(window, target).coerceAtLeast(1_024)
+        if (tokens(chosen.messages) > hardCap) {
+            var msgs = HistoryPruner.shrinkOversized(chosen.messages) { tokens(it) <= hardCap }
+            // Trần cứng thật (27/12): chữ lịch sử/context cũ cũng cắt, giữ nguyên văn
+            // việc hiện tại của anh (Author.User) và cặp công cụ gần nhất.
+            var guard = 0
+            while (tokens(msgs) > hardCap && guard++ < 200) {
+                val idx = msgs.indices.filter { msgs[it].author != Author.User }
+                    .maxByOrNull { TokenEstimate.of(listOf(msgs[it])) } ?: break
+                val m = msgs[idx]
+                if (TokenEstimate.of(listOf(m)) <= 64) break
+                msgs = msgs.mapIndexed { i, old -> if (i != idx) old else old.copy(parts = old.parts.map { part ->
+                    when (part) {
+                        is Part.Text -> part.copy(text = TokenEstimate.clip(part.text, (TokenEstimate.of(part.text) / 2).coerceAtLeast(32)))
+                        is Part.Thinking -> part.copy(text = TokenEstimate.clip(part.text, 32))
+                        is Part.ToolResult -> part.copy(content = TokenEstimate.clip(part.content, (TokenEstimate.of(part.content) / 2).coerceAtLeast(32)))
+                        else -> part
+                    }
+                }) }
+            }
+            chosen = chosen.copy(messages = msgs)
+        }
         // 副本:什么都没裁时 chosen 可能就是调用方那份还会追加的历史
         return View(history.toList(), chosen.messages.toList(), chosen.foldedSteps, aggressive)
     }

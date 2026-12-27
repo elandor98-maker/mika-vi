@@ -446,7 +446,8 @@ class AgentLoop(
         earlierGoals = priorTurns.map { it.userText }
         // 之前的轮次只作参考,放在本次任务之前; trần cứng ngân sách lịch sử áp ở đây (v3.3):
         // bỏ lượt cũ nhất trước, luôn giữ lượt mới nhất — dưới ngân sách thì y nguyên như trước
-        val context = Conversation.context(Conversation.cappedTurns(priorTurns))
+        val simpleTask = task.length <= 400
+        val context = Conversation.context(Conversation.cappedTurns(priorTurns), maxTurns = if (simpleTask) 2 else 5, maxTokens = if (simpleTask) 800 else 2_500)
         // Phân loại việc cho đường tăng tốc (v3.3; chỉ khi [quickChat] bật): việc không đụng vào
         // điện thoại thì ở vòng lặp đầy đủ cũng chỉ nhận bộ công cụ rút gọn (xem refreshOffer);
         // model nói phải hành động thật thì leo thang mở lại toàn bộ (xem chỗ tools_escalated).
@@ -466,7 +467,7 @@ class AgentLoop(
         // 产品路径用 Auto:记忆总量装得下就全量注入(不漏检索),装不下才退回检索
         val block = memory?.takeIf { it.reloadIfNeeded() }?.let {
             MemoryContext.build(it.items.value, task, priorTurns.lastOrNull()?.userText, tools.legacy::rewrite,
-                mode = MemoryContext.Mode.Auto)
+                mode = if (simpleTask) MemoryContext.Mode.Relevant else MemoryContext.Mode.Auto)
         }
         if (block?.message != null) {
             usedMemory = block.usedIds
@@ -499,7 +500,7 @@ class AgentLoop(
             val rawOffer = tools.offeredNow(listOfNotNull(batchSpec)).filter(::keep)
                 .filter { spec -> !reducedTools || tools.index[spec.name]?.capability !in QuickChat.REDUCED_OUT_CAPABILITIES }
             // Cloudflare Code Mode: chỉ phát schema liên quan việc + search/execute, đo token tiết kiệm.
-            val filtered = CodeMode.filter(task, rawOffer)
+            val filtered = CodeMode.filter(task, rawOffer, maxTools = if (simpleTask) 12 else 24)
             val offer = filtered.specs
             if (filtered.savedEstTokens > 0) emit(RunEvent.State(now(), "code_mode_filter",
                 "tools ${rawOffer.size}->${offer.size} schemaChars ${filtered.beforeChars}->${filtered.afterChars} savedEstTokens=${filtered.savedEstTokens}"))

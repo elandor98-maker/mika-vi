@@ -71,6 +71,15 @@ class ContextCompressorTest {
     }
     private fun toolRounds(ms: List<Message>) = ms.count { m -> m.role == Role.Assistant && m.parts.any { it is Part.ToolCall } }
 
+    @Test fun hardCap16kWithOverheadClipsOldTextKeepsTask() {
+        val task = Message(Role.User, listOf(Part.Text("Mở Đồng hồ, Máy tính 13579+24680, tạo test-346.txt, check_result")), Author.User)
+        val old = (1..30).map { Message(Role.User, listOf(Part.Text("lịch sử cũ $it " + "x".repeat(4_000))), Author.Mika) }
+        val c = ContextCompressor(TOOLS, triggerOverride = 16_384)
+            .compress(old + task + taps(20), contextTokens = 128_000, fixedOverhead = 8_000)
+        assertTrue("total=" + (uncalibrated(c.messages) + 8_000), uncalibrated(c.messages) + 8_000 <= 16_384)
+        assertTrue(c.messages.any { it.plainText().contains("test-346.txt") })
+    }
+
     @Test fun underBudgetUntouched() {
         val h = head + taps(20)
         val c = ContextCompressor(TOOLS).compress(h, contextTokens = 128_000)

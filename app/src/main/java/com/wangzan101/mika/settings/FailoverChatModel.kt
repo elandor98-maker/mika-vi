@@ -332,7 +332,8 @@ class FailoverChatModel(
      * Hủy từ bên ngoài vẫn ném CancellationException như thường.
      */
     private suspend fun <T> withIdleTimeout(block: suspend (bump: () -> Unit) -> T): T {
-        val lastActivityMs = AtomicLong(nowMs())
+        val startedMs = nowMs()
+        val lastActivityMs = AtomicLong(startedMs)
         val gotActivity = AtomicBoolean(false)
         val timedOut = AtomicBoolean(false)
         return coroutineScope {
@@ -346,8 +347,11 @@ class FailoverChatModel(
                 while (work.isActive) {
                     delay(WATCH_POLL_MS)
                     if (!work.isActive) break
+                    // Trần cứng: chữ lắt nhắt không reset vô hạn; quá firstByte mà chưa xong
+                    // một lượt gọi dùng được thì xoay nhà (đo thật 27/12: ~30s/nhà).
+                    val hardExceeded = nowMs() - startedMs >= firstByteTimeoutMs
                     val limitMs = if (gotActivity.get()) streamIdleTimeoutMs else firstByteTimeoutMs
-                    if (nowMs() - lastActivityMs.get() >= limitMs) {
+                    if (hardExceeded || nowMs() - lastActivityMs.get() >= limitMs) {
                         timedOut.set(true)
                         work.cancel()
                         break
