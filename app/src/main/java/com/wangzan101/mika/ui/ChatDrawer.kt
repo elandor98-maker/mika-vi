@@ -161,8 +161,8 @@ fun drawerSections(
     otherTitle: (String) -> String?,
     canSwitch: Boolean,
     now: Long,
-    runningSubtitle: (String) -> String = { tr(R.string.drawer_running) },
     zone: ZoneId = ZoneId.systemDefault(),
+    runningSubtitle: (String) -> String = { tr(R.string.drawer_running) },
 ): DrawerSections {
     val byId = all.associateBy { it.id }
     fun timeOf(id: String?) = byId[id]?.takeIf { it.updatedAt != 0L }?.let { conversationTime(it.updatedAt, now, zone) }.orEmpty()
@@ -739,7 +739,7 @@ fun ChatWithDrawer(
                 }
                 // 删掉的对话当场不列,不等后台删完
                 val sections = remember(all, current, others, canSwitch, deleted) {
-                    drawerSections(all.filter { it.id !in deleted }, current, others.filter { it !in deleted }, vm::runningGoal, canSwitch, System.currentTimeMillis(), vm::runningSubtitle)
+                    drawerSections(all.filter { it.id !in deleted }, current, others.filter { it !in deleted }, vm::runningGoal, canSwitch, System.currentTimeMillis(), runningSubtitle = vm::runningSubtitle)
                 }
                 ChatDrawer(
                     check, sections, canSwitch,
