@@ -104,7 +104,12 @@ class ResponsesModel(
             put("input", JsonArray(messages.flatMap(::serialize)))
             if (tools.isNotEmpty()) {
                 putJsonArray("tools") { tools.forEach { add(toolJson(it)) } }
-                if (callHints.forceToolCall && !toolChoiceRejected) put("tool_choice", "required")
+                if (callHints.forceToolCall && !toolChoiceRejected) {
+                    val forced = callHints.forceToolName
+                    if (forced == null) put("tool_choice", "required") else putJsonObject("tool_choice") {
+                        put("type", "function"); put("name", forced)
+                    }
+                }
             }
             put("store", false)
             put("stream", true)
