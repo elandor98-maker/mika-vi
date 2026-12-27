@@ -240,7 +240,7 @@ internal class ModelCaller(
 
     companion object {
         /** Việc thường nén checkpoint ở 64K token, không gửi hàng trăm nghìn token mỗi lượt chỉ vì cửa sổ model lớn. */
-        const val FAST_COMPACTION_TRIGGER_TOKENS = 65_536
+        const val FAST_COMPACTION_TRIGGER_TOKENS = 16_384
         /** Chờ thử lại từ mức này trở lên mới báo ra giao diện (chờ ngắn hơn thì chớp mắt là qua, báo chỉ thêm rối). */
         const val RETRY_WAIT_NOTE_MIN_MS = 4_000L
 

@@ -1770,6 +1770,29 @@ class ChatViewModel(
     /** 该对话正在跑的任务的原话;侧栏「进行中」里还没存进对话列表的那条用它当标题。 */
     fun runningGoal(conversationId: String): String? = runGoal(conversationId)
 
+    /** Dừng thật một phiên từ danh sách Đang chạy (anh chốt 27/12/2026): hủy run của đúng phiên đó. */
+    fun stopConversation(conversationId: String) {
+        if (conversationId == _ui.value.conversationId) cancel() else actions.cancelIn(conversationId)
+    }
+
+    /** Dừng tất cả phiên đang chạy nền. */
+    fun stopAllConversations() {
+        (activeConversations.value + listOfNotNull(_ui.value.conversationId)).distinct().forEach(::stopConversation)
+    }
+
+    /** Dòng tiến triển thật cho danh sách Đang chạy: bước hiện tại + đã chạy + lần tiến triển cuối. */
+    fun runningSubtitle(conversationId: String): String {
+        val ex = if (conversationId == _ui.value.conversationId) _ui.value.exchanges.lastOrNull()
+            else parked[conversationId]?.exchange
+        if (ex == null) return "Đang chờ nhà/model trả lời · bấm Dừng để đóng"
+        val step = liveLine(ex) ?: ex.steps.lastOrNull()?.text ?: "Đang chuẩn bị"
+        val now = clock()
+        val ran = if (ex.startedAt > 0) " · đã chạy " + RunTimelineViewModel.duration((now - ex.startedAt).coerceAtLeast(0)) else ""
+        val lastAt = ex.steps.maxOfOrNull { it.lastAtMs } ?: 0L
+        val stuck = if (lastAt > 0 && now - lastAt > 30_000) " · kẹt " + RunTimelineViewModel.duration(now - lastAt) + " chưa tiến triển" else ""
+        return step + ran + stuck
+    }
+
     /** 能不能换到别的对话:并行时随时能换,否则要等这个对话的任务结束。 */
     fun canSwitch() = parallel() || !busy()
 

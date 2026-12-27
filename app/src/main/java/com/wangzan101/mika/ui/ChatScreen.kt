@@ -528,6 +528,7 @@ fun ChatScreen(
             mode = ui.composer,
             hasHistory = ui.exchanges.isNotEmpty(),
             onSend = { vm.send(input, check) },
+            onStop = { vm.cancel() },
             onTeach = if (ui.composer == ComposerMode.Idle) ({ onOpenTeach(input.trim()) }) else null,
             followUpMode = ui.followUpMode,
             queued = ui.queued,
@@ -1473,6 +1474,7 @@ internal fun Composer(
     mode: ComposerMode,
     hasHistory: Boolean,
     onSend: () -> Unit,
+    onStop: () -> Unit = {},
     /** 任务进行中补充消息交给谁;只影响下次发送。 */
     followUpMode: FollowUpMode = FollowUpMode.Steer,
     /** 这个对话明确排队、还没开始的下一件。 */
@@ -1664,8 +1666,14 @@ internal fun Composer(
                         Icon(MikaIcons.Mic, hint, Modifier.size(MikaSize.Icon), tint = c.ink)
                     }
                 }
-                // Phòng AI 3.12: không nút Stop ở composer kể cả khi đang chạy — chỉ còn nút Gửi
-                // (chưa có chữ thì xám), chữ gửi đi lúc đang chạy là tin chen vào tác vụ hiện tại.
+                // Phòng AI 3.46 (anh chốt 27/12/2026): đang chạy luôn có nút Dừng thật cạnh nút Gửi.
+                if (mode != ComposerMode.Idle) {
+                    Box(
+                        Modifier.size(MikaSize.IconButton).background(c.badSoft, CircleShape).clip(CircleShape)
+                            .clickable(onClickLabel = "Dừng") { onStop() }.testTag("composer-stop"),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("■", color = c.bad, style = MikaType.Body) }
+                }
                 run {
                     Box(
                         Modifier.size(MikaSize.IconButton)

@@ -161,6 +161,7 @@ fun drawerSections(
     otherTitle: (String) -> String?,
     canSwitch: Boolean,
     now: Long,
+    runningSubtitle: (String) -> String = { tr(R.string.drawer_running) },
     zone: ZoneId = ZoneId.systemDefault(),
 ): DrawerSections {
     val byId = all.associateBy { it.id }
@@ -170,7 +171,7 @@ fun drawerSections(
         if (current.running) add(DrawerConversation(current.id, current.title.ifBlank { tr(R.string.chat_new) }, current.subtitle, true, true, true, time = timeOf(current.id), pinned = pinned(current.id), site = byId[current.id]?.page?.host, branch = byId[current.id]?.branchOf != null))
         others.filter { it != current.id }.distinct().forEach { id ->
             val title = (byId[id]?.title ?: otherTitle(id))?.let(ChatCopy::plainTitle)?.ifBlank { null } ?: tr(R.string.drawer_running_task)
-            add(DrawerConversation(id, title, tr(R.string.drawer_running), running = true, current = false, enabled = canSwitch, time = timeOf(id), pinned = pinned(id), site = byId[id]?.page?.host, branch = byId[id]?.branchOf != null))
+            add(DrawerConversation(id, title, runningSubtitle(id), running = true, current = false, enabled = canSwitch, time = timeOf(id), pinned = pinned(id), site = byId[id]?.page?.host, branch = byId[id]?.branchOf != null))
         }
     }
     val runningIds = running.mapNotNull { it.id }.toSet()
@@ -253,6 +254,8 @@ fun ChatDrawer(
     aboutDot: Boolean = false,
     /** 长按一条存过的对话:在它原地弹出操作菜单(置顶、改名、删除);带上那一行在窗口里的位置和大小。 */
     onActions: (DrawerConversation, Rect) -> Unit = { _, _ -> },
+    onStop: (DrawerConversation) -> Unit = {},
+    onStopAll: () -> Unit = {},
 ) {
     val c = MikaTheme.colors
     Column(
@@ -325,7 +328,19 @@ fun ChatDrawer(
                 if (sections.running.isNotEmpty()) {
                     // 「进行中」这一段的右边进「后台屏」页:看每个在跑的任务正在用哪个 App、实时画面
                     item("h-running") { RunningLabel(onScreens) }
-                    items(sections.running, key = { "r-${it.id}" }) { ConversationEntry(it, onOpen, onActions) }
+                    item("stop-all") {
+                        TextButton(onClick = onStopAll, Modifier.padding(start = 12.dp).testTag("drawer-stop-all")) {
+                            Text("■ Dừng tất cả", color = c.bad, style = MikaType.Body)
+                        }
+                    }
+                    items(sections.running, key = { "r-${it.id}" }) { item ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { ConversationEntry(item, onOpen, onActions) }
+                            TextButton(onClick = { onStop(item) }, Modifier.testTag("drawer-stop")) {
+                                Text("■ Dừng", color = c.bad, style = MikaType.Hint)
+                            }
+                        }
+                    }
                 }
                 // 换不了对话时的说明放在第一段存着的对话(置顶或最近)上面
                 val busyNote: LazyListScope.() -> Unit = {
@@ -683,7 +698,7 @@ fun ChatWithDrawer(
                 val current = CurrentConversation(
                     ui.conversationId, running,
                     stored ?: ChatCopy.title(ui.exchanges),
-                    if (running) ChatCopy.subtitle(last, last?.let(vm::livePlace))?.first.orEmpty() else "",
+                    if (running) ui.conversationId?.let(vm::runningSubtitle) ?: ChatCopy.subtitle(last, last?.let(vm::livePlace))?.first.orEmpty() else "",
                 )
                 val canSwitch = vm.canSwitch()
                 // 搜索候选:标题换成侧栏里显示的样子(去掉附件行、网页说明),和行上看到的一致
@@ -724,7 +739,7 @@ fun ChatWithDrawer(
                 }
                 // 删掉的对话当场不列,不等后台删完
                 val sections = remember(all, current, others, canSwitch, deleted) {
-                    drawerSections(all.filter { it.id !in deleted }, current, others.filter { it !in deleted }, vm::runningGoal, canSwitch, System.currentTimeMillis())
+                    drawerSections(all.filter { it.id !in deleted }, current, others.filter { it !in deleted }, vm::runningGoal, canSwitch, System.currentTimeMillis(), vm::runningSubtitle)
                 }
                 ChatDrawer(
                     check, sections, canSwitch,
@@ -743,6 +758,8 @@ fun ChatWithDrawer(
                     onQuit = { leave { confirmingQuit = true } },
                     aboutDot = updateAvailable,
                     onActions = { item, bounds -> if (item.id != null) acting = item to bounds },
+                    onStop = { item -> item.id?.let(vm::stopConversation) },
+                    onStopAll = { vm.stopAllConversations() },
                     onOpen = { item ->
                         close {
                             val id = item.id
