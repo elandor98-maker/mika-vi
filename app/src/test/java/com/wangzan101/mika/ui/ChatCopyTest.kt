@@ -75,6 +75,30 @@ class ChatCopyTest {
         assertEquals("", s.recent.single().subtitle)
     }
 
+    /** Anh báo 08:44 27/12/2026: 3 phiên Đang chạy không nút Dừng, không biết tới bước nào.
+     *  Danh sách Đang chạy phải hiện đủ 3 phiên kèm bước hiện tại + kẹt bao lâu (nút Dừng ở ChatDrawer). */
+    @Test fun drawerThreeRunningShowStepAndStuck() {
+        val all = listOf(
+            ConversationSummary("a", "Việc một", 30L),
+            ConversationSummary("b", "Việc hai", 20L),
+            ConversationSummary("c", "Việc ba", 10L),
+        )
+        val progress = mapOf(
+            "b" to "Đang chờ nhà Token Harbor trả lời · đã chạy 2 phút · kẹt 1 phút chưa tiến triển",
+            "c" to "Đang mở Đồng hồ · đã chạy 40 giây",
+        )
+        val s = drawerSections(
+            all, CurrentConversation("a", true, "Việc một", "Đang tạo tệp test-346.txt · đã chạy 12 giây"),
+            others = listOf("b", "c"), otherTitle = { null },
+            canSwitch = true, now = 0L, zone = zone,
+            runningSubtitle = { progress[it] ?: "Đang chờ nhà/model trả lời · bấm Dừng để đóng" },
+        )
+        assertEquals(listOf("a", "b", "c"), s.running.map { it.id })
+        assertTrue(s.running.all { it.running && it.subtitle.isNotBlank() })
+        assertTrue(s.running[1].subtitle.contains("kẹt"))
+        assertTrue(s.running[2].subtitle.contains("Đồng hồ"))
+    }
+
     /** 置顶的对话在「置顶」一段,最近置顶的在前,不在「最近」里重复;有任务在跑的只列在进行中(带图钉)。 */
     @Test fun drawerListsPinnedAboveRecent() {
         val all = listOf(

@@ -1953,13 +1953,13 @@ class ProviderStoreTest {
 
     // ---------- Phòng AI 3.12: idle hai ngưỡng, cooldown đĩa, lỗi vĩnh viễn, trần 120 giây ----------
 
-    @Test fun firstByteWaitUpTo35SecondsIsNotCut() = runTest {
+    @Test fun firstByteWaitUpTo12SecondsIsNotCut() = runTest {
         val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
         // Suy luận mức tối đa: 90 giây chưa có hồi âm vẫn là bình thường, không cắt ở 60 giây như cũ.
         val slowThinker = object : ChatModel {
             override val capabilities: Capabilities = caps
             override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
-                delay(30_000)
+                delay(10_000)
                 return ModelReply(emptyList(), StopReason.EndTurn, Usage(7, 7))
             }
         }
@@ -2094,7 +2094,7 @@ class ProviderStoreTest {
         assertEquals(2_000L, keyCooldownMs(ModelError.Upstream(400, "Upstream request failed")))
         assertEquals(3_000L, NeverStopChatModel.DEFAULT_WAIT_MS)
         assertEquals(5_000L, FailoverChatModel.MAX_WAIT_MS)
-        assertEquals(35_000L, FailoverChatModel.DEFAULT_FIRST_BYTE_TIMEOUT_MS)
+        assertEquals(12_000L, FailoverChatModel.DEFAULT_FIRST_BYTE_TIMEOUT_MS)
         assertEquals(12_000L, FailoverChatModel.DEFAULT_STREAM_IDLE_TIMEOUT_MS)
     }
 
