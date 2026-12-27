@@ -641,9 +641,15 @@ class AgentLoop(
             refreshOffer()
             // Việc đơn giản: lượt đầu ép gọi công cụ, trần stream ngắn/hedge sớm (3.51);
             // các lượt sau vẫn việc đơn giản (trần ngắn) nhưng không ép nữa để còn trả lời cuối.
+            // Tự chọn mức suy luận (anh chốt 27/12/2026): đơn giản = thấp/nhanh;
+            // khó (dài) hoặc đơn giản mà quá 4 bước chưa xong (kẹt/sai) = tối đa.
+            val fastReasoning = simpleTask && step <= 4
+            if (step == 1 || (simpleTask && step == 5)) emit(RunEvent.State(now(), "reasoning_mode",
+                if (fastReasoning) "nhanh (mức thấp)" else "suy luận cao (tối đa)"))
             caller.callHints = com.wangzan101.mika.core.model.CallHints(
                 forceToolCall = simpleTask && step == 1 && specs.isNotEmpty(),
                 simpleTask = simpleTask,
+                fastReasoning = fastReasoning,
             )
             var asked = now()
             val routed = try {

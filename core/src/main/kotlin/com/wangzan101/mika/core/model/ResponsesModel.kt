@@ -61,6 +61,7 @@ class ResponsesModel(
     private val accountLogin: String? = null,
 ) : StreamingChatModel, HintedChatModel {
     override var callHints: CallHints = CallHints()
+    private fun effectiveEffort(): String? = if (callHints.fastReasoning && reasoningEffort != null) "low" else reasoningEffort
     @Volatile private var toolChoiceRejected = false
     override val name: String get() = model
     private val endpoint = baseUrl.trim().trimEnd('/') + "/responses"
@@ -107,7 +108,7 @@ class ResponsesModel(
             }
             put("store", false)
             put("stream", true)
-            reasoningEffort?.let { effort -> putJsonObject("reasoning") { put("effort", effort) } }
+            effectiveEffort()?.let { effort -> putJsonObject("reasoning") { put("effort", effort) } }
             if (includeReasoning) putJsonArray("include") { add(ENCRYPTED_REASONING) }
         }
 

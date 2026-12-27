@@ -152,7 +152,7 @@ class RunTimelineViewModel(
 
     companion object {
         const val SAID_MAX = 80
-        private val MEANINGFUL_STATES = setOf("tools_escalated", "foreground_unknown_recovery", "network_recovery", "tool_call_as_text", "provider_timing", "simple_overhead")
+        private val MEANINGFUL_STATES = setOf("tools_escalated", "foreground_unknown_recovery", "network_recovery", "tool_call_as_text", "provider_timing", "simple_overhead", "reasoning_mode")
 
         /** 按步号归组;没有步号的事件(核查、确认、接管、障碍)挂在它之前最近的一步上。 */
         /** "Model gánh việc này: A" or "A → B" when the chain rotated mid-job. */
@@ -160,7 +160,8 @@ class RunTimelineViewModel(
             val models = events.filterIsInstance<RunEvent.ModelReply>()
                 .filter { it.acted }.mapNotNull { it.model?.trim()?.takeIf(String::isNotEmpty) }.distinct()
                 .ifEmpty { listOfNotNull(startedModel?.trim()?.takeIf(String::isNotEmpty)) }
-            return if (models.isEmpty()) "" else "Model gánh việc này: " + models.joinToString(" → ")
+            val mode = events.filterIsInstance<RunEvent.State>().lastOrNull { it.kind == "reasoning_mode" }?.detail
+            return if (models.isEmpty()) "" else "Model gánh việc này: " + models.joinToString(" → ") + (mode?.let { " · $it" } ?: "")
         }
 
         internal fun steps(events: List<RunEvent>, toolLabel: (String) -> String = { it }, running: Boolean = false, nowMs: Long = System.currentTimeMillis()): List<TimelineStep> {
@@ -329,6 +330,7 @@ class RunTimelineViewModel(
             "task_progress_invalid" -> "Bản ghi tiến độ chưa hợp lệ: đã bỏ qua, việc vẫn chạy tiếp"
             "conversation_intent" -> "Đang trao đổi trực tiếp"
             "provider_timing" -> detail
+            "reasoning_mode" -> "Mức suy luận tự chọn: $detail"
             "simple_overhead" -> "Việc đơn giản: " + detail.replace("tools=", "số công cụ ").replace("overheadEstTokens=", "· ngữ cảnh ước ").replace("historyEstTokens=", "· lịch sử ước ").replace("totalEstTokens=", "· tổng ước ") + " token"
             else -> "Trạng thái: " + name.replace('_', ' ') + if (detail.isNotBlank()) " — " + humanSaid(detail) else ""
         }

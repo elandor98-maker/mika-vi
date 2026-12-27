@@ -43,6 +43,7 @@ class OpenAiCompatModel(
     private val reasoningEffort: String? = null,
 ) : StreamingChatModel, HintedChatModel {
     override var callHints: CallHints = CallHints()
+    private fun effectiveEffort(): String? = if (callHints.fastReasoning && reasoningEffort != null) "low" else reasoningEffort
     /** Nhà đã từ chối tool_choice: không gửi nữa, prompt vẫn nhắc gọi công cụ. */
     @Volatile private var toolChoiceRejected = false
     override val name: String get() = model
@@ -104,7 +105,7 @@ class OpenAiCompatModel(
     private suspend fun request(system: String, messages: List<Message>, tools: List<ToolSpec>, stream: Boolean, includeUsage: Boolean = true): Request {
         val payload = buildJsonObject {
             put("model", model)
-            reasoningEffort?.let { put("reasoning_effort", it) }
+            effectiveEffort()?.let { put("reasoning_effort", it) }
             // 思考只在带工具的请求里回传(工具调用一步接一步时要接着想);不带工具的旁路调用不需要
             val replayReasoning = tools.isNotEmpty()
             val wire = listOf(buildJsonObject { put("role", "system"); put("content", system) }) +

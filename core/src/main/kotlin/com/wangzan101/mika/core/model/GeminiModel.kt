@@ -42,6 +42,7 @@ class GeminiModel(
     private val reasoningEffort: String? = null,
 ) : StreamingChatModel, HintedChatModel {
     override var callHints: CallHints = CallHints()
+    private fun effectiveEffort(): String? = if (callHints.fastReasoning && reasoningEffort != null) "low" else reasoningEffort
     @Volatile private var toolChoiceRejected = false
     override val name: String get() = model
     private val endpoint = baseUrl.trimEnd('/') + "/v1beta/models/$model:generateContent"
@@ -95,9 +96,9 @@ class GeminiModel(
                 }
             }
             put("contents", buildContents(messages))
-            if (maxOutputTokens != null || reasoningEffort != null) putJsonObject("generationConfig") {
+            if (maxOutputTokens != null || effectiveEffort() != null) putJsonObject("generationConfig") {
                 maxOutputTokens?.let { put("maxOutputTokens", it) }
-                reasoningEffort?.let { effort ->
+                effectiveEffort()?.let { effort ->
                     putJsonObject("thinkingConfig") {
                         if (effort == "none") {
                             put("thinkingBudget", 0)

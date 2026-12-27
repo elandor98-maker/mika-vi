@@ -54,7 +54,8 @@ class AnthropicModel(
     override val name: String get() = model
     private val endpoint = baseUrl.trimEnd('/') + "/v1/messages"
     /** 实际发出的 `thinking.type`:`adaptive`、`disabled`,或 null(不发)。 */
-    private val thinkingType: String? = when (reasoningEffort) {
+    private fun effectiveEffort(): String? = if (callHints.fastReasoning && reasoningEffort != null) "low" else reasoningEffort
+    private val thinkingType: String? get() = when (effectiveEffort()) {
         null -> null
         "none" -> "disabled"
         else -> "adaptive"
@@ -148,7 +149,7 @@ class AnthropicModel(
                         put("type", "adaptive")
                         put("display", "summarized")
                     }
-                    putJsonObject("output_config") { put("effort", reasoningEffort) }
+                    putJsonObject("output_config") { put("effort", effectiveEffort()) }
                 }
             }
         }
