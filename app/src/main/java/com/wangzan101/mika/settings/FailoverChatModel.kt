@@ -130,7 +130,7 @@ class FailoverChatModel(
             (links[i] as? HintedChatModel)?.callHints = callHints
             linkIds.getOrNull(i)?.let(onAttempt)
             try {
-                AttemptResult.Ok(withIdleTimeout(hardCapMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else if (raceProviders) ELITE_RACE_CAP_MS else firstByteTimeoutMs, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else if (raceProviders) ELITE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else if (raceProviders) ELITE_STREAM_IDLE_MS else streamIdleTimeoutMs) { links[i].complete(system, messages, tools) })
+                AttemptResult.Ok(withIdleTimeout(hardCapMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else if (callHints.fastReasoning && !callHints.forceToolCall) FAST_CHAT_CAP_MS else if (raceProviders) ELITE_RACE_CAP_MS else firstByteTimeoutMs, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else if (callHints.fastReasoning && !callHints.forceToolCall) FAST_CHAT_FIRST_BYTE_MS else if (raceProviders) ELITE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else if (callHints.fastReasoning && !callHints.forceToolCall) FAST_CHAT_FIRST_BYTE_MS else if (raceProviders) ELITE_STREAM_IDLE_MS else streamIdleTimeoutMs) { links[i].complete(system, messages, tools) })
             } catch (e: IdleTimeoutException) {
                 // Key ì: quá lâu không có hồi âm → tính là lỗi hạ tầng (cooldown ngắn), chuyển mắt xích khác.
                 AttemptResult.Fail(ModelError.Network(), fatal = false)
@@ -156,7 +156,7 @@ class FailoverChatModel(
         (links[i] as? HintedChatModel)?.callHints = callHints
         linkIds.getOrNull(i)?.let(onAttempt)
         try {
-            val reply = withIdleTimeout(hardCapMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else if (raceProviders) ELITE_RACE_CAP_MS else STREAM_PROGRESS_CAP_MS, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else if (raceProviders) ELITE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else if (raceProviders) ELITE_STREAM_IDLE_MS else streamIdleTimeoutMs) { bump ->
+            val reply = withIdleTimeout(hardCapMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else if (callHints.fastReasoning && !callHints.forceToolCall) FAST_CHAT_CAP_MS else if (raceProviders) ELITE_RACE_CAP_MS else STREAM_PROGRESS_CAP_MS, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else if (callHints.fastReasoning && !callHints.forceToolCall) FAST_CHAT_FIRST_BYTE_MS else if (raceProviders) ELITE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else if (callHints.fastReasoning && !callHints.forceToolCall) FAST_CHAT_FIRST_BYTE_MS else if (raceProviders) ELITE_STREAM_IDLE_MS else streamIdleTimeoutMs) { bump ->
                 if (link is StreamingChatModel) {
                     link.completeStreaming(system, messages, tools) { text ->
                         if (!emitted) firstByteMs[i] = nowMs() - (attemptStartMs[i] ?: nowMs())
@@ -549,15 +549,15 @@ class FailoverChatModel(
 
     companion object {
         /** Việc đơn giản: stream suy luận giữ quá trần này không ra tool-call thì cắt xoay nhà (3.51). */
-        const val SIMPLE_STREAM_CAP_MS = 14_000L
+        const val SIMPLE_STREAM_CAP_MS = 9_000L // 3.70 viec thuong <10s gui->xong
         /** Việc đơn giản: hedge mở thêm cụm nhà sau chừng này chưa nhà thắng. */
         const val SIMPLE_HEDGE_MS = 1_000L
         /** Việc đơn giản: 7 giây không chữ/tool thì cắt (reasoning stream không tính tiến triển). */
-        const val SIMPLE_FIRST_BYTE_MS = 7_000L
+        const val SIMPLE_FIRST_BYTE_MS = 4_000L // 3.70 nha cham 4s khong chu dau loai khoi hang chinh
         /** 3.60: đua MỌI nhà mức thấp song song tới trần này, nhà ra batch/tool-call trước thắng, nhà chậm bị hủy ngay khi có nhà thắng. */
-        const val SIMPLE_LONG_LANE_MS = 15_000L // 3.62: tran dua viec don gian 30s, khong giu nha cham 120s
+        const val SIMPLE_LONG_LANE_MS = 9_000L // 3.62: tran dua viec don gian 30s, khong giu nha cham 120s
         /** 3.60: nhà đua im lặng quá lâu này (không chữ đầu/không tiến triển) thì cắt, không giữ nhà chết. */
-        const val SIMPLE_RACE_IDLE_MS = 6_000L // 3.62: nha dua im 12s cat xoay, khong cho 60s
+        const val SIMPLE_RACE_IDLE_MS = 3_500L // 3.62: nha dua im 12s cat xoay, khong cho 60s
         /** Nghẽn 35 giây chưa có hồi âm là đổi nhà/key ngay, không ngồi chờ một đường ì. */
         const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 12_000L
         /** Đã có chữ rồi im lặng 12 giây là đứt truyền, đổi đường ngay. */
@@ -573,6 +573,8 @@ class FailoverChatModel(
         const val WATCH_POLL_MS = 250L
         const val HEDGE_MS = 6_000L
         /** 3.68 viec kho/nao: elite nghi lau, dua song song nen cho chu dau toi 75s thay vi cat 12s xoay tuan tu. */
+        const val FAST_CHAT_FIRST_BYTE_MS = 4_000L // 3.70 chat thuong: 4s khong chu dau cat, dua nha khac
+        const val FAST_CHAT_CAP_MS = 9_000L // 3.70 chat thuong xong tron <10s
         const val ELITE_FIRST_BYTE_MS = 30_000L
         const val ELITE_STREAM_IDLE_MS = 30_000L
         const val ELITE_RACE_CAP_MS = 90_000L

@@ -356,7 +356,7 @@ class AgentLoop(
             Instant.ofEpochMilli(now()).atZone(zone).format(QUICK_TIME_FORMAT),
             deviceInfo,
         )
-        val memoryMessage = listOfNotNull(ProfileContext.render(profileSnapshot)?.take(2_000), memoryText?.take(6_000)) // 3.68 cat ngu canh chat thuong, giu y dau lien quan nhat
+        val memoryMessage = listOfNotNull(ProfileContext.render(profileSnapshot)?.take(1_000), memoryText?.take(2_500) // 3.70 chat thuong gon ngu canh <10s) // 3.68 cat ngu canh chat thuong, giu y dau lien quan nhat
             .takeIf { it.isNotEmpty() }
             ?.let { Message(Role.User, listOf(Part.Text(it.joinToString("\n\n"))), Author.Mika) }
         val messages = listOfNotNull(prior, memoryMessage, Message(Role.User, listOf(Part.Text(task)), Author.User))

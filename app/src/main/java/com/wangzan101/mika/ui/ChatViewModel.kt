@@ -985,6 +985,9 @@ class ChatViewModel(
             ComposerMode.Busy -> return if (_ui.value.followUpMode == FollowUpMode.Queue) enqueue(goal, check) else steer(goal, check)
             ComposerMode.Idle -> Unit
         }
+        // 3.70: xoa phien rac giu phien ghim la viec xac dinh noi bo, chay ngay
+        // khong cho model/API (anh bao ket Groq 19 giay); chuan <10 giay gui->xong.
+        if (tryDeleteTrashConversations(goal)) return true
         if (!check.canStartTask) {
             _ui.update { it.copy(blocked = check.blockers) }
             return false
@@ -998,6 +1001,44 @@ class ChatViewModel(
      * 再把每个附件写成一行「附件:<路径>(<大小>)」接在话后面开始任务。没收下的列在输入框上方;话和附件都没有了就不发。
      * 复制期间换了对话或开始了别的任务就不发了(复制进去的文件留在原对话的工作区里)。
      */
+
+    /** 3.70 deterministic: "xoa phien/tin rac, giu phien ghim" -> xoa moi phien chua ghim ngay trong app. */
+    private fun tryDeleteTrashConversations(words: String): Boolean {
+        val t = words.lowercase()
+        val delete = listOf("xóa", "xoá", "xoa").any { it in t }
+        val session = listOf("phiên", "phien", "cuộc trò chuyện", "tin nhắn", "tn ").any { it in t }
+        val trash = listOf("rác", "rac", "ghim").any { it in t }
+        if (!delete || !session || !trash) return false
+        val started = clock()
+        val currentId = _ui.value.conversationId
+        scope.launch {
+            val all = withContext(io) { store.list() }
+            val pinned = all.filter { it.pinnedAt != null }
+            val trashList = all.filter { it.pinnedAt == null }
+            trashList.forEach { deleteConversation(it.id) }
+            var remain = trashList.size
+            while (remain > 0 && clock() - started < 8_000) {
+                delay(100)
+                remain = withContext(io) { store.list() }.count { it.pinnedAt == null }
+            }
+            val secs = "%.1f".format(java.util.Locale.US, (clock() - started) / 1000.0).replace('.', ',')
+            val answer = if (remain == 0)
+                "Dạ anh, em đã xóa ${trashList.size} phiên rác trong $secs giây, còn đúng ${pinned.size} phiên ghim. Bộ nhớ và kỹ năng giữ nguyên."
+            else
+                "Dạ anh, em đã xóa ${trashList.size - remain}/${trashList.size} phiên rác trong $secs giây, còn $remain phiên đang xóa dở; ${pinned.size} phiên ghim giữ nguyên."
+            if (currentId != null && pinned.any { it.id == currentId }) {
+                withContext(io) { runCatching { store.append(currentId, Turn(words, answer, "done", verified = true)) } }
+            }
+            _ui.update {
+                it.copy(exchanges = it.exchanges + Exchange(
+                    words, emptyList(), ExchangeStatus.Done(answer, null, verified = true),
+                    live = true, startedAt = started, elapsedMs = clock() - started,
+                ))
+            }
+        }
+        return true
+    }
+
     private fun sendWithAttachments(text: String, items: List<PendingAttachment>, check: Prerequisites.Check): Boolean {
         if (!check.canStartTask) {
             _ui.update { it.copy(blocked = check.blockers) }
