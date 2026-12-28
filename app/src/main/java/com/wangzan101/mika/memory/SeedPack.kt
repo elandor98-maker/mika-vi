@@ -35,7 +35,7 @@ import java.io.File
  *   theo nội dung/tên nên không ghi trùng.
  */
 object SeedPack {
-    const val FLAG_NAME = "seed_pack_v7_done"
+    const val FLAG_NAME = "seed_pack_v8_done"
 
     /** Một sự kiện nạp sẵn: nội dung + từ khoá để truy hồi. */
     private data class SeedFact(val kind: MemoryKind, val content: String, val keywords: List<String>)
@@ -319,7 +319,7 @@ object SeedPack {
             if (skills.get(s.name) == null) skills.put(s)
         }
         flagFile.parentFile?.mkdirs()
-        flagFile.writeText("v7\n")
+        flagFile.writeText("v8\n")
         return true
     }
 
