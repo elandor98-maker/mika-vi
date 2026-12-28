@@ -356,7 +356,7 @@ class AgentLoop(
             Instant.ofEpochMilli(now()).atZone(zone).format(QUICK_TIME_FORMAT),
             deviceInfo,
         )
-        val memoryMessage = listOfNotNull(ProfileContext.render(profileSnapshot), memoryText)
+        val memoryMessage = listOfNotNull(ProfileContext.render(profileSnapshot)?.take(2_000), memoryText?.take(6_000)) // 3.68 cat ngu canh chat thuong, giu y dau lien quan nhat
             .takeIf { it.isNotEmpty() }
             ?.let { Message(Role.User, listOf(Part.Text(it.joinToString("\n\n"))), Author.Mika) }
         val messages = listOfNotNull(prior, memoryMessage, Message(Role.User, listOf(Part.Text(task)), Author.User))
@@ -451,7 +451,7 @@ class AgentLoop(
         // 之前的轮次只作参考,放在本次任务之前; trần cứng ngân sách lịch sử áp ở đây (v3.3):
         // bỏ lượt cũ nhất trước, luôn giữ lượt mới nhất — dưới ngân sách thì y nguyên như trước
         val simpleTask = task.length <= 400 || (task.length <= 800 && task.contains("đơn giản", true)) // 3.63 phan loai theo cau moi nhat, khong theo lich su phien
-        val context = Conversation.context(Conversation.cappedTurns(priorTurns), maxTurns = if (simpleTask) 0 else 5, maxTokens = if (simpleTask) 0 else 2_500)
+        val context = Conversation.context(Conversation.cappedTurns(priorTurns), maxTurns = if (simpleTask) 0 else 2, maxTokens = if (simpleTask) 0 else 1_200) // 3.68 cat ngu canh chat thuong/viec kho
         // Phân loại việc cho đường tăng tốc (v3.3; chỉ khi [quickChat] bật): việc không đụng vào
         // điện thoại thì ở vòng lặp đầy đủ cũng chỉ nhận bộ công cụ rút gọn (xem refreshOffer);
         // model nói phải hành động thật thì leo thang mở lại toàn bộ (xem chỗ tools_escalated).
@@ -506,7 +506,7 @@ class AgentLoop(
                 .filter { spec -> !simpleTask || spec.name !in setOf("phone_list_apps", CodeMode.SEARCH_TOOL, CodeMode.EXECUTE_TOOL) }
                 .filter { spec -> !reducedTools || tools.index[spec.name]?.capability !in QuickChat.REDUCED_OUT_CAPABILITIES }
             // Cloudflare Code Mode: chỉ phát schema liên quan việc + search/execute, đo token tiết kiệm.
-            val filtered = CodeMode.filter(task, rawOffer, maxTools = if (simpleTask) 3 else 24, always = if (simpleTask) CodeMode.SIMPLE_ALWAYS else CodeMode.ALWAYS_SET)
+            val filtered = CodeMode.filter(task, rawOffer, maxTools = if (simpleTask) 3 else 12, always = if (simpleTask) CodeMode.SIMPLE_ALWAYS else CodeMode.ALWAYS_SET)
             val offer = filtered.specs
             if (filtered.savedEstTokens > 0) emit(RunEvent.State(now(), "code_mode_filter",
                 "tools ${rawOffer.size}->${offer.size} schemaChars ${filtered.beforeChars}->${filtered.afterChars} savedEstTokens=${filtered.savedEstTokens}"))
