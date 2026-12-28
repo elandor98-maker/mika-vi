@@ -44,7 +44,7 @@ object MemoryContext {
         mode: Mode = Mode.Relevant,
     ): MemoryBlock {
         val active = items.filter { it.status == MemoryStatus.active }
-        if (active.isEmpty()) return MemoryBlock(null, emptyList())
+        if (active.isEmpty()) return MemoryBlock(render(emptyList(), rewrite).first, emptyList())
         if (mode == Mode.Full) full(active, rewrite)?.let { return it }
         // Auto:装得下就一条不落全给;装不下(记忆已经很多)退回检索,不硬塞几万字进上下文
         if (mode == Mode.Auto) fullIfFits(active, rewrite)?.let { return it }
@@ -117,10 +117,17 @@ object MemoryContext {
             sorted.filter { it.kind == MemoryKind.procedure }.take(maxProcedures)
     }
 
+    // Lõi não cứng: seed trên dữ liệu cũ có thể chưa nạp (cờ/quyền/kho), hai chốt này vẫn phải vào mọi trả lời.
+    private val CORE_BRAIN = listOf(
+        "Cờ CoTuongBot anh chốt bản 19.30 (nền 19.28 ngon), đóng ngăn cờ 28/12/2026: không tự sửa/cài/test cờ, chỉ mở khi anh lệnh mới hoặc lỗi thật mới; cấm Haga mọi lane.",
+        "Chuẩn việc đơn giản Phòng AI: trọn dưới 3 phút, việc xác định được chạy batch nội bộ không chờ model; bản 3.65 đo thật đạt 6,5 giây.",
+    )
     private fun render(items: List<MemoryItem>, rewrite: (String) -> String): Pair<String, List<String>> {
         val (procedures, facts) = items.partition { it.kind == MemoryKind.procedure }
         val sections = listOf(FACTS_HEADER to facts, PROCEDURES_HEADER to procedures).filter { it.second.isNotEmpty() }
-        val message = sections.joinToString("\n\n") { (header, list) ->
+        val core = CORE_BRAIN.filter { line -> items.none { it.content.contains(line.take(24)) } }
+        val coreText = if (core.isEmpty()) "" else "Lõi não chốt cứng (luôn áp):\n" + core.joinToString("\n") { "- $it" } + "\n\n"
+        val message = coreText + sections.joinToString("\n\n") { (header, list) ->
             header + "\n" + list.withIndex().joinToString("\n") { (i, m) ->
                 "${i + 1}. ${if (m.kind == MemoryKind.procedure) rewrite(m.content) else m.content}"
             }
