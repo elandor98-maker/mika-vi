@@ -15,4 +15,20 @@ class ContextCompartmentsTest {
         assertEquals(listOf("core", "phone"), kept.map { it.id })
         assertTrue(ContextCompartments.index("Mở Đồng hồ").contains("ngăn điện thoại"))
     }
+    @Test fun brainFiveIdeasCoreFactsSurviveFilterAndContext() {
+        val items = listOf(
+            item("personality", "Tính tình anh nói ngắn, tự chủ làm tới xong"),
+            item("no-card", "Không sinh thẻ phê duyệt bắt anh bấm"),
+            item("chess", "Cờ CoTuongBot anh chốt bản 19.30, đóng ngăn cờ, cấm Haga"),
+            item("simple", "Chuẩn việc đơn giản Phòng AI trọn dưới 3 phút, 6,5 giây"),
+            item("model", "Model xịn Astra 6.2+/DeepSeek V4+, suy luận max"),
+        ) + (1..30).map { item("noise$it", "Mục nhiễu số $it về chủ đề khác hẳn") }
+        val q = "Trả lời ngắn đúng 5 ý từ bộ não: tính tình/cách làm, không thẻ phê duyệt, cờ 19.30, chuẩn việc đơn giản dưới 3 phút, model xịn"
+        val kept = ContextCompartments.filter(items, q)
+        assertTrue(kept.map { it.id }.containsAll(listOf("chess", "simple")))
+        val block = MemoryContext.build(kept, q, null, mode = MemoryContext.Mode.Auto)
+        assertTrue(block.message!!.contains("19.30"))
+        assertTrue(block.message.contains("đóng ngăn cờ"))
+        assertTrue(block.message.contains("dưới 3 phút"))
+    }
 }
