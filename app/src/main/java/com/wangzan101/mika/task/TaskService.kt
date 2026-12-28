@@ -1060,8 +1060,8 @@ class TaskService : Service() {
         /** 等用户回答确认最多这么久,到时按不同意(不在手机旁时任务不会一直挂着,也绝不自动同意)。 */
         const val CONFIRM_TIMEOUT_MS = 15 * 60_000L
         private const val KEY_REPLY = "reply"
-        const val CHANNEL_ATTENTION = CHANNEL_PROGRESS
         const val CHANNEL_PROGRESS = "task_progress"
+        const val CHANNEL_ATTENTION = CHANNEL_PROGRESS
         const val CHANNEL_RESULT = CHANNEL_PROGRESS
         internal const val OLD_CHANNEL_RESULT = "task_result"
         /** 各通知频道建立时的级别;「需要你」(接管、提问、确认)和结果要弹出,进度保持安静。用户之后调低的,App 改不回来。 */
