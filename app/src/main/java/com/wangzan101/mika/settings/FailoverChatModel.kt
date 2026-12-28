@@ -400,7 +400,7 @@ class FailoverChatModel(
         }
         val ordered = if (callHints.simpleTask) ready.sortedByDescending { it in simpleOnlyLinks } + cooling else ready + cooling
         // Nhà thắng lượt trước giữ đầu hàng lượt sau (3.50), trừ khi đang cooldown/dead.
-        return if (lastServedIndex in ready) listOf(lastServedIndex) + ordered.filter { it != lastServedIndex } else ordered
+        return if (!callHints.simpleTask && lastServedIndex in ready) listOf(lastServedIndex) + ordered.filter { it != lastServedIndex } else ordered // 3.62 viec don gian nha nhe nhanh giu dau hang
     }
 
     /** Tín hiệu «quá lâu không có hồi âm» của chó canh; phân biệt với hủy từ bên ngoài bằng cờ riêng, không lộ ra ngoài lớp này. */
@@ -506,9 +506,9 @@ class FailoverChatModel(
         /** Việc đơn giản: 7 giây không chữ/tool thì cắt (reasoning stream không tính tiến triển). */
         const val SIMPLE_FIRST_BYTE_MS = 7_000L
         /** 3.60: đua MỌI nhà mức thấp song song tới trần này, nhà ra batch/tool-call trước thắng, nhà chậm bị hủy ngay khi có nhà thắng. */
-        const val SIMPLE_LONG_LANE_MS = 120_000L
+        const val SIMPLE_LONG_LANE_MS = 30_000L // 3.62: tran dua viec don gian 30s, khong giu nha cham 120s
         /** 3.60: nhà đua im lặng quá lâu này (không chữ đầu/không tiến triển) thì cắt, không giữ nhà chết. */
-        const val SIMPLE_RACE_IDLE_MS = 60_000L
+        const val SIMPLE_RACE_IDLE_MS = 12_000L // 3.62: nha dua im 12s cat xoay, khong cho 60s
         /** Nghẽn 35 giây chưa có hồi âm là đổi nhà/key ngay, không ngồi chờ một đường ì. */
         const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 12_000L
         /** Đã có chữ rồi im lặng 12 giây là đứt truyền, đổi đường ngay. */

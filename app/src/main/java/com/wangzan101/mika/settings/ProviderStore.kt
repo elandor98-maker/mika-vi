@@ -1254,7 +1254,7 @@ class ProviderStore(
                 if (p.id in seenProviders) continue
                 if (p.kind == ProviderConfig.Kind.Local) continue
                 val cfg = poolConfigFor(p) ?: continue
-                if (!isEliteMainModel(cfg.model)) continue
+                if (!isEliteMainModel(cfg.model) && !isFastLightModel(cfg.model)) continue // 3.62 Groq gpt-oss o pool cung vao dua viec don gian
                 seenProviders += p.id
                 pool += cfg
             }
