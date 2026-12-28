@@ -2237,6 +2237,45 @@ class ProviderStoreTest {
             keyScore(KeyLinkStatus(lastToolCallMs = 5_000), "deepseek-v4"))
     }
 
+
+    // 3.68: viec kho/nao dua song song MOI nha elite cung luc, nha dung dau tien thang,
+    // nha het luot/rong loai ngay ghi cooldown, khong xoay tuan tu cho nha cham.
+    @Test fun hardTaskRacesAllEliteParallelFirstCorrectWinsQuotaDroppedImmediately() = runTest {
+        val caps = Capabilities(toolCalls = true, vision = false, contextTokens = 128_000, reasoning = true)
+        val started = mutableListOf<String>()
+        fun fake(name: String, delayMs: Long, reply: ModelReply? = null, error: ModelError? = null) = object : ChatModel {
+            override val capabilities: Capabilities = caps
+            override val name: String = name
+            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+                started += name; delay(delayMs)
+                if (error != null) throw error
+                return reply!!
+            }
+        }
+        val ok = { t: String -> ModelReply(listOf(Part.Text(t)), StopReason.EndTurn, Usage(1, 1)) }
+        val failures = mutableListOf<String>()
+        val model = FailoverChatModel(
+            listOf(
+                fake("quota", 100, error = ModelError.QuotaExceeded()),
+                fake("empty", 200, reply = ModelReply(emptyList(), StopReason.EndTurn, Usage(1, 1))),
+                fake("slow1", 20_000, reply = ok("cham1")),
+                fake("winner", 3_000, reply = ok("2B+2A lai 94 xac suat 1%")),
+                fake("slow2", 25_000, reply = ok("cham2")),
+                fake("slow3", 30_000, reply = ok("cham3")),
+            ),
+            nowMs = { testScheduler.currentTime }, raceProviders = true, neverStop = true,
+            linkIds = (1..6).map { ServingLink("p$it", "Nha$it", 1, 1, if (it % 2 == 0) "deepseek-v4" else "astra-6.3") },
+            onFailed = { link, _, _ -> failures += link.providerName },
+        )
+        model.callHints = CallHints(simpleTask = false)
+        val reply = model.complete("s", emptyList(), emptyList())
+        assertEquals(6, started.size) // mo het cung luc, khong hedge tung cum
+        assertTrue(reply.parts.filterIsInstance<Part.Text>().any { "2B+2A" in it.text })
+        assertTrue("thang som khong cho nha cham: ${testScheduler.currentTime}", testScheduler.currentTime <= 4_000)
+        assertTrue("quota+rong loai ngay ghi cooldown: $failures", failures.containsAll(listOf("Nha1", "Nha2")))
+        assertEquals(75_000L, FailoverChatModel.ELITE_FIRST_BYTE_MS)
+    }
+
     @Test fun everyKeyCooldownIsCappedAtFiveSeconds() {
         assertEquals(5_000L, MAX_KEY_COOLDOWN_MS)
         assertEquals(5_000L, keyCooldownMs(ModelError.QuotaExceeded()))
