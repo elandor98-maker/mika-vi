@@ -202,6 +202,16 @@ class FollowUpQueue(private val store: FollowUpQueueStore = MemoryFollowUpQueueS
         return publish(current.filterNot { it.id == id })
     }
 
+    /** 3.72: don hang doi tu noi cu (wrapper long nhau/viec da xong) khi mo ban moi. */
+    @Synchronized
+    fun purgeStaleResume(): Int {
+        val stale = _changes.value.filter {
+            it.resumeAttempts > 0 || it.text.contains("Nhiệm vụ anh giao bị đứt giữa chừng")
+        }
+        if (stale.isEmpty()) return 0
+        return if (publish(_changes.value - stale.toSet())) stale.size else 0
+    }
+
     @Synchronized
     fun dropConversation(conversationId: String) {
         val current = _changes.value

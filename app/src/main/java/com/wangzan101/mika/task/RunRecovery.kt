@@ -152,6 +152,8 @@ class RunRecovery(
     /** Tự nối nhiệm vụ đứt giữa chừng, vô hạn lần; false = không nối được (chưa bật, anh đang giữ, việc hẹn giờ, xếp hàng lỗi) → báo như cũ. */
     private suspend fun tryResume(run: StoredRun): Boolean {
         val enqueue = resume ?: return false
+        // 3.72: trần tự nối 1 lần, chống vòng lồng resume chạy mãi (anh báo 6 phút chưa làm gì).
+        if (run.resumeAttempts >= 1) return false
         if (run.triggerWindowKey != null) return false
         if (run.interruptedFrom !in RESUMABLE_PHASES) return false
         val summary = interruptedSummary(run, run.userText ?: run.goal)

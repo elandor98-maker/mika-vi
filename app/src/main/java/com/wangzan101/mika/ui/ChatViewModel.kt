@@ -1395,12 +1395,16 @@ class ChatViewModel(
 
     /** 停止:任务连同还没交到它手里的插话一起作废(插话不再当成下一件事)。 */
     fun cancel() {
+        // 3.72: bam Dung la trang thai Dung ngay tren man hinh (<1 giay), khong cho API tra loi.
         _ui.update { ui ->
             val exchanges = ui.exchanges.toMutableList()
             if (liveIndex in exchanges.indices) exchanges[liveIndex] = exchanges[liveIndex].let { ex ->
-                ex.copy(steers = ex.steers.map { if (it.state.unconsumed) it.copy(state = SteerState.Cancelled) else it })
+                ex.copy(
+                    status = ExchangeStatus.Cancelled(),
+                    steers = ex.steers.map { if (it.state.unconsumed) it.copy(state = SteerState.Cancelled) else it },
+                )
             }
-            ui.copy(exchanges = exchanges)
+            ui.copy(exchanges = exchanges, composer = ComposerMode.Idle, pip = PipUi())
         }
         val pending = pendingStart
         if (pending == null || !pending.isActive) {

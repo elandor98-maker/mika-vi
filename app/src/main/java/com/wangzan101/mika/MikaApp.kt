@@ -209,25 +209,53 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             // Tự phục hồi: nhiệm vụ đứt giữa chừng tự xếp lại vào hàng đợi bền (kèm checkpoint bước đã làm),
             // đánh thức TaskService chạy tiếp ngay; app/trạm rớt nữa thì vòng này lặp lại tới khi xong.
             resume = { run, summary ->
-                val attempt = run.resumeAttempts + 1
-                val text = buildString {
-                    append("Nhiệm vụ anh giao bị đứt giữa chừng (rớt phiên/trạm), tự nối làm tiếp lần ")
-                    append(attempt).append(" tới khi hoàn thành mới báo anh. Nhiệm vụ gốc: ")
-                    append(run.userText ?: run.goal)
-                    if (!summary.isNullOrBlank()) append("\nCheckpoint bước đã làm trước khi đứt: ").append(summary)
-                    append("\nKiểm tra trạng thái thật hiện tại trước, bước nào xong rồi không làm lại, kẹt thì đổi cách, chỉ dừng khi hoàn thành hoặc cảnh báo cứng thật.")
+                // 3.72: strip wrapper long nhau lay nhiem vu goc that, chong long lan1/2/3.
+                var original = (run.userText ?: run.goal).trim()
+                while (original.contains("Nhiệm vụ gốc: ")) {
+                    original = original.substringAfterLast("Nhiệm vụ gốc: ").trim()
                 }
-                val item = com.wangzan101.mika.task.QueuedFollowUp(
-                    id = "resume:" + run.id.value + ":" + attempt,
-                    conversationId = run.threadId, text = text,
-                    createdAt = System.currentTimeMillis(),
-                    source = com.wangzan101.mika.task.QueuedSource.Fallback,
-                    channelPeer = run.channelPeer, channelMessageId = null,
-                    resumeAttempts = attempt,
-                )
-                val queued = followUpQueue.add(item)
-                if (queued) TaskService.drainFollowUps(app, run.threadId)
-                queued
+                original = original.substringBefore("\nCheckpoint bước đã làm").substringBefore("\nKiểm tra trạng thái thật").trim()
+                val low = original.lowercase()
+                val deleteTrash = listOf("xóa", "xoá", "xoa").any { it in low } &&
+                    listOf("phiên", "phien", "tn ", "tin nhắn").any { it in low } &&
+                    listOf("rác", "rac", "ghim").any { it in low }
+                if (deleteTrash) {
+                    // Deterministic chan TRUOC resume: xoa phien rac ngay noi bo, dong run cu,
+                    // khong xep hang doi model (viec da xong o 3.70 thi khong con gi de xoa).
+                    runCatching {
+                        conversations.list().filter { it.pinnedAt == null }
+                            .forEach { conversations.delete(it.id) }
+                    }
+                    true
+                } else if (run.resumeAttempts >= 1) {
+                    false
+                } else {
+                    val attempt = 1
+                    val text = buildString {
+                        append("Nhiệm vụ anh giao bị đứt giữa chừng (rớt phiên/trạm), tự nối làm tiếp lần ")
+                        append(attempt).append(" tới khi hoàn thành mới báo anh. Nhiệm vụ gốc: ")
+                        append(original)
+                        if (!summary.isNullOrBlank()) append("\nCheckpoint bước đã làm trước khi đứt: ").append(summary)
+                        append("\nKiểm tra trạng thái thật hiện tại trước, bước nào xong rồi không làm lại, kẹt thì đổi cách, chỉ dừng khi hoàn thành hoặc cảnh báo cứng thật.")
+                    }
+                    // Dedupe theo hash nhiem vu goc + phien: cung viec chi xep 1 lan.
+                    val dedupeId = "resume:" + (run.threadId + "|" + original).hashCode().toString(16)
+                    if (followUpQueue.containsId(dedupeId)) {
+                        true
+                    } else {
+                        val item = com.wangzan101.mika.task.QueuedFollowUp(
+                            id = dedupeId,
+                            conversationId = run.threadId, text = text,
+                            createdAt = System.currentTimeMillis(),
+                            source = com.wangzan101.mika.task.QueuedSource.Fallback,
+                            channelPeer = run.channelPeer, channelMessageId = null,
+                            resumeAttempts = attempt,
+                        )
+                        val queued = followUpQueue.add(item)
+                        if (queued) TaskService.drainFollowUps(app, run.threadId)
+                        queued
+                    }
+                }
             })
     }
 
@@ -441,6 +469,8 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         // 上次异常退出时留下的改动(App 被静音)在这里恢复
         scope.launch { taskRecovery.recover() }
         // 上次进程被杀时没结束的运行:现在就标为中断并告知,不等任务服务起来
+        // 3.72: don tac vu tu noi cu dang chay/xep hang khi cai ban moi, khong chay lai viec da xong.
+        if (!quit) runCatching { followUpQueue.purgeStaleResume() }
         if (!quit) runRecovery.recover().let { if (it.isNotEmpty()) Log.w("MikaTask", "${it.size} runs interrupted by process restart") }
         // Hàng đợi bền còn nhiệm vụ chờ (kể cả nhiệm vụ tự nối sau rớt phiên): tự dậy chạy tiếp,
         // không chờ anh mở đúng hội thoại. Khởi động lại máy cũng đi qua đường này (BootRestoreReceiver kéo app dậy).

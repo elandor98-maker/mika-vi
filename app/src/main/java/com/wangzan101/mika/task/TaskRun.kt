@@ -302,19 +302,15 @@ class TaskRun(
     private var ended = false
 
     fun cancel() {
+        // 3.72: Dừng hủy thật ngay <1 giây: hủy coroutine + HTTP call đang chờ nhà,
+        // không chỉ gửi inbox (API chậm như Inferaft làm nút Dừng như không dừng).
         stopPressed = true
+        cancelRequested = true
         children?.cancelAll(RunId(key))
-        val running = loop
+        job?.cancel()
         val t = takeover
-        when {
-            t != null -> scope.launch { t.cancel() }
-            running != null -> inbox.cancel()
-            else -> {
-                // 刚从队里放出来、协程还没挂上时点的取消:挂上时立即取消
-                cancelRequested = true
-                job?.cancel()
-            }
-        }
+        if (t != null) scope.launch { t.cancel() }
+        inbox.cancel()
     }
 
     fun resume() {
