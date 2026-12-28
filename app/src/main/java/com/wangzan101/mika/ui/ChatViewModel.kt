@@ -979,6 +979,10 @@ class ChatViewModel(
         // 只有引用、没写话时不发
         if (words.isEmpty()) return false
         val goal = QuoteMessage.compose(ui.quote, words)
+        // 3.74: viec xac dinh noi bo chan TRUOC ca khi dang Busy, khong bi xep
+        // vao tac vu cu dang cho nha (anh chup den pin ket Do tung nha).
+        if (tryDeleteTrashConversations(goal)) return true
+        if (tryDeviceControl(goal)) return true
         when (ui.composer) {
             ComposerMode.Answer -> {
                 act({ actions.answer(goal) }) { actions.answerIn(it, goal) }
