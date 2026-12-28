@@ -159,7 +159,8 @@ class RunTimelineViewModel(
         internal fun modelLineOf(events: List<RunEvent>, startedModel: String?): String {
             val models = events.filterIsInstance<RunEvent.ModelReply>()
                 .filter { it.acted }.mapNotNull { it.model?.trim()?.takeIf(String::isNotEmpty) }.distinct()
-                .ifEmpty { listOfNotNull(startedModel?.trim()?.takeIf(String::isNotEmpty)) }
+                // 3.66: chua co ModelReply nao (0 luot goi) thi khong hien nhan model.
+                .ifEmpty { if (events.none { it is RunEvent.ModelReply }) emptyList() else listOfNotNull(startedModel?.trim()?.takeIf(String::isNotEmpty)) }
             val mode = events.filterIsInstance<RunEvent.State>().lastOrNull { it.name == "reasoning_mode" }?.detail
             return if (models.isEmpty()) "" else "Model gánh việc này: " + models.joinToString(" → ") + (mode?.let { " · $it" } ?: "")
         }
