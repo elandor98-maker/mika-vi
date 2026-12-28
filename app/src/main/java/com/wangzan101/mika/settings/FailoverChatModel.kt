@@ -279,11 +279,14 @@ class FailoverChatModel(
                                 r.second is AttemptResult.Fail && !(r.second as AttemptResult.Fail).fatal -> {
                                     // Loai ngay + cooldown ngay khi biet het luot, khong cho het vong.
                                     val e = (r.second as AttemptResult.Fail).error
-                                    last = e; lastErrors[r.first] = e; onFailedLink(r.first, e)
+                                    last = e; lastErrors[r.first] = e
+                                    // Do truoc, ghi cooldown/xoa key Auth sau: onTiming sau khi xoa
+                                    // se tao lai status cho key ke tiep lam lech chi so.
                                     linkIds.getOrNull(r.first)?.let { link ->
                                         onTiming(link, firstByteMs[r.first] ?: -1L, nowMs() - (starts[r.first] ?: nowMs()), false)
                                         callHints.onProviderTiming?.invoke(timingLine(link, firstByteMs[r.first] ?: -1L, nowMs() - (starts[r.first] ?: nowMs()), false, won = false))
                                     }
+                                    onFailedLink(r.first, e)
                                     immediateFails += r.first
                                 }
                                 r.second is AttemptResult.Ok && raceProviders && !callHints.forceToolCall -> {
