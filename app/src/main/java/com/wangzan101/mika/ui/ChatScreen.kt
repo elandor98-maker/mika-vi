@@ -389,7 +389,7 @@ fun ChatScreen(
                     exchange(
                         i, ex, ui.conversationId, ui.takeoverStage, vm, reduceMotion, backgroundNote, openRun, loadSource, openSource, kept,
                         tokens = ConversationTokens.turn(ex.runId?.let(runMetrics::get)),
-                        modelLine = ex.runId?.let(runMetrics::get)?.models.orEmpty()
+                        modelLine = ex.runId?.let(runMetrics::get)?.takeIf { it.modelCalls > 0 }?.models.orEmpty()
                             .takeIf { it.isNotEmpty() }?.let { "Model gánh việc này: " + it.joinToString(" → ") },
                         recover = { resume ->
                             val label = if (resume) R.string.chat_resume_request else R.string.chat_restart_request
