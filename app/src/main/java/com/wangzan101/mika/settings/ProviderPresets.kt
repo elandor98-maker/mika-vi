@@ -242,6 +242,18 @@ reasoningLevels = listOf("none", "low", "high", "max"),
             caps(context = 1_000_000), familyTokens = listOf("deepseek", "gpt"),
 reasoningLevels = listOf("low", "medium", "high", "xhigh", "max"),
                         preferredTokens = listOf("deepseek-v4-pro", "gpt-6.3-astra", "deepseek-v4"), defaultModel = "deepseek-v4-pro"),
+        // San 29/12/2026: SandBase DeepSeek V4.1 free 200 luot/ngay reset 00:00 UTC,
+        // khong the; FreeModel Astra 6.2/Claude Haiku/DeepSeek V4.1 1M token/30 ngay,
+        // xac minh Telegram 1 lan, khong the, nha ban lai chua chung minh model goc.
+        // AxForge 3M/30 ngay loai vi bat kiem the. Moi nha mot key chinh.
+        ProviderPreset("SandBase DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.sandbase.ai/v1",
+            caps(context = 1_000_000), familyTokens = listOf("deepseek"),
+            reasoningLevels = listOf("none", "low", "high", "max"),
+            preferredTokens = listOf("deepseek-v4.1-flash:free", "deepseek-v4"), defaultModel = "deepseek/deepseek-v4.1-flash:free"),
+        ProviderPreset("FreeModel Astra", ProviderConfig.Kind.OpenAiCompat, "https://freemodel.in/v1",
+            caps(vision = true, context = 256_000), familyTokens = listOf("gpt", "claude", "deepseek"),
+            reasoningLevels = listOf("low", "medium", "high", "xhigh", "max"),
+            preferredTokens = listOf("gpt-6.2-astra", "claude", "deepseek-v4"), defaultModel = "gpt-6.2-astra"),
         ProviderPreset("xAI", ProviderConfig.Kind.OpenAiCompat, "https://api.x.ai/v1", caps(vision = true, context = 256_000), familyTokens = listOf("grok")),
         // 列模型接口写明每个模型能不能调用工具、看图和上下文长度
         ProviderPreset("Mistral", ProviderConfig.Kind.OpenAiCompat, "https://api.mistral.ai/v1", caps(vision = true, context = 128_000), familyTokens = listOf("mistral")),
