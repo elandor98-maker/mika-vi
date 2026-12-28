@@ -20,6 +20,12 @@ class RunMetricsTest {
     private fun activity(at: Long, step: Int, kind: String, label: String, callId: String, source: String = "model") =
         RunEvent.Activity(at, step, kind, label, source = source, callId = callId)
 
+    @Test fun zeroModelCallsHasNoModelLabel() {
+        val m = RunMetrics.of(listOf(started(), RunEvent.TaskEnded(2_000, "succeeded", "ok")), "r0")!!
+        assertEquals(0, m.modelCalls)
+        assertTrue(m.models.isEmpty())
+    }
+
     /** 打开 App、读一屏、交回答:每一项都能对上。 */
     @Test fun computesEachFieldFromASimpleRun() {
         val events = listOf(
