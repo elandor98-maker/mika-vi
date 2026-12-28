@@ -427,7 +427,7 @@ class FailoverChatModel(
         delayer(wait)
     }
 
-    private fun eligibleIndices(): List<Int> = links.indices.filter { callHints.simpleTask || it !in simpleOnlyLinks }
+    private fun eligibleIndices(): List<Int> = links.indices.filter { callHints.simpleTask || callHints.fastReasoning || it !in simpleOnlyLinks } // 3.68 chat thuong Groq nhanh dua cung elite
 
     private fun gateOf(i: Int): LinkGate = linkGates.getOrNull(i) ?: LinkGate.Ready
 
@@ -440,7 +440,7 @@ class FailoverChatModel(
         val ready = mutableListOf<Int>()
         val cooling = mutableListOf<Int>()
         for (i in links.indices) {
-            if (i in simpleOnlyLinks && !callHints.simpleTask) continue
+            if (i in simpleOnlyLinks && !callHints.simpleTask && !callHints.fastReasoning) continue
             if (gateOf(i) == LinkGate.Dead) continue
             if (gateOf(i) == LinkGate.Ready && now >= deadUntilMs[i]) ready += i else cooling += i
         }
@@ -573,9 +573,9 @@ class FailoverChatModel(
         const val WATCH_POLL_MS = 250L
         const val HEDGE_MS = 6_000L
         /** 3.68 viec kho/nao: elite nghi lau, dua song song nen cho chu dau toi 75s thay vi cat 12s xoay tuan tu. */
-        const val ELITE_FIRST_BYTE_MS = 75_000L
+        const val ELITE_FIRST_BYTE_MS = 30_000L
         const val ELITE_STREAM_IDLE_MS = 30_000L
-        const val ELITE_RACE_CAP_MS = 150_000L
+        const val ELITE_RACE_CAP_MS = 90_000L
         /** Trượt trọn bấy nhiêu vòng liên tiếp (lỗi tạm thời) thì dựng lại chuỗi từ cấu hình mới nhất. */
         const val MAX_FAILED_PASSES_BEFORE_REBUILD = 3
     }
