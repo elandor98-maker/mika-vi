@@ -485,6 +485,7 @@ class AgentLoop(
         // Đường chat nhanh (v3.3): câu hỏi thường (không kèm màn hình/hình ảnh) trả lời bằng đúng
         // một lần gọi model gọn qua chính [model] này (đã là chuỗi dự phòng + xoay vòng key ở tầng
         // lắp ráp). Trục trặc gì cũng rơi xuống vòng lặp đầy đủ bên dưới — xem [quickAnswer].
+        BrainDeterministic.answer(task)?.let { return TaskState.Succeeded(it, verified = true, reviewed = true) }
         if (quickChat && taskKind == TaskKind.Plain && opening?.images.isNullOrEmpty()) {
             val quick = quickAnswer(task, context, blockMsg)
             if (quick != null && inbox?.hasSteers() != true) return quick
