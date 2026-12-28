@@ -43,7 +43,7 @@ class SeedPackTest {
         assertTrue(flag.exists())
 
         val items = store.items.value
-        assertEquals(23, items.size)
+        assertEquals(25, items.size)
         assertTrue(items.all { it.status == MemoryStatus.active })
         assertTrue(items.any { it.content.contains("Xiaomi 14T Pro") })
         assertTrue(items.any { it.content.contains("luôn trả lời bằng tiếng Việt") })
@@ -54,6 +54,8 @@ class SeedPackTest {
         assertTrue(items.any { it.content.contains("Mọi việc anh đang làm") })
         assertTrue(items.any { it.content.contains("Zalo của anh cấm") })
         assertTrue(items.any { it.content.contains("ghét báo cáo suông") })
+        assertTrue(items.any { it.content.contains("19.30") && it.content.contains("đóng ngăn cờ") })
+        assertTrue(items.any { it.content.contains("dưới 3 phút") && it.content.contains("6,5 giây") })
 
         val seeded = skills.list()
         assertEquals(listOf("bat-tat-den-pin", "bat-tat-wifi-bluetooth", "lam-toi-xong", "mo-ung-dung-theo-ten", "tiet-kiem-token"), seeded.map { it.name }.sorted())
@@ -75,7 +77,7 @@ class SeedPackTest {
         skills.remove("bat-tat-den-pin")
 
         assertTrue(SeedPack.seedIfNeeded(store, skills, flag, now))
-        assertEquals(22, store.items.value.size)
+        assertEquals(24, store.items.value.size)
         assertNull(skills.get("bat-tat-den-pin"))
         assertEquals(4, skills.list().size)
     }
