@@ -362,6 +362,9 @@ class AgentLoop(
         val messages = listOfNotNull(prior, memoryMessage, Message(Role.User, listOf(Part.Text(task)), Author.User))
         _state.value = TaskState.Running(1, "")
         val asked = now()
+        // 3.68 chat thuong/hoi nao: suy luan thap nhanh, dua song song elite lay dung dau tien.
+        (model as? com.wangzan101.mika.core.model.HintedChatModel)?.callHints =
+            com.wangzan101.mika.core.model.CallHints(fastReasoning = true)
         val reply = try {
             if (streamReplies && model is StreamingChatModel) {
                 model.completeStreaming(system, messages, emptyList()) { text ->
