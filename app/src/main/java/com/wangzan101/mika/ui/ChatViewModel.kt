@@ -33,6 +33,7 @@ import com.wangzan101.mika.core.record.RunEvent
 import com.wangzan101.mika.core.skills.SkillNote
 import com.wangzan101.mika.memory.RunNotes
 import com.wangzan101.mika.settings.Prerequisites
+import com.wangzan101.mika.settings.ProviderHunt
 import com.wangzan101.mika.settings.Problem
 import com.wangzan101.mika.takeover.Takeover
 import com.wangzan101.mika.task.SteerNote
@@ -983,6 +984,7 @@ class ChatViewModel(
         // vao tac vu cu dang cho nha (anh chup den pin ket Do tung nha).
         if (tryDeleteTrashConversations(goal)) return true
         if (tryDeviceControl(goal)) return true
+        if (tryProviderHunt(goal)) return true
         when (ui.composer) {
             ComposerMode.Answer -> {
                 act({ actions.answer(goal) }) { actions.answerIn(it, goal) }
@@ -1052,6 +1054,28 @@ class ChatViewModel(
         val answer = runCatching { deviceControl(words) }.getOrNull() ?: return false
         val currentId = _ui.value.conversationId
         scope.launch {
+            if (currentId != null) {
+                withContext(io) { runCatching { store.append(currentId, Turn(words, answer, "done", verified = true)) } }
+            }
+            _ui.update {
+                it.copy(exchanges = it.exchanges + Exchange(
+                    words, emptyList(), ExchangeStatus.Done(answer, null, verified = true),
+                    live = true, startedAt = started, elapsedMs = clock() - started,
+                ))
+            }
+        }
+        return true
+    }
+
+    /** 3.75: san nha AI free chay noi bo song song, khong model, tran 9 giay. */
+    private fun tryProviderHunt(words: String): Boolean {
+        if (!ProviderHunt.isHuntRequest(words)) return false
+        val started = clock()
+        val currentId = _ui.value.conversationId
+        scope.launch {
+            val answer = runCatching { ProviderHunt.hunt() }.getOrElse {
+                "Dạ anh, em săn nhà AI lỗi mạng, chưa đo được nhà nào; anh gửi lại em đo tiếp."
+            }
             if (currentId != null) {
                 withContext(io) { runCatching { store.append(currentId, Turn(words, answer, "done", verified = true)) } }
             }
