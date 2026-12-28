@@ -143,13 +143,23 @@ object SeedPack {
         ),
         SeedFact(
             MemoryKind.fact,
-            "Cờ CoTuongBot anh đã chốt bản 19.30 (nâng từ nền 19.28 ngon) và đóng ngăn cờ 28/12/2026: không tự sửa/cài/test cờ nữa, chỉ mở lại khi anh ra lệnh mới hoặc có lỗi thật mới; cấm Haga, chỉ đối thủ máy khi anh lệnh test.",
+            "Cờ CoTuongBot anh chốt bản 19.30 (nền 19.28 ngon), đóng ngăn cờ 28/12/2026: không tự sửa/cài/test cờ, chỉ mở khi anh lệnh mới hoặc lỗi thật mới;",
             listOf("CoTuongBot", "cờ 19.30", "đóng ngăn cờ", "cấm Haga"),
         ),
         SeedFact(
             MemoryKind.preference,
-            "Chuẩn việc đơn giản của Phòng AI: trọn việc dưới 3 phút, việc xác định được (mở app đã cài, phép tính, tạo tệp, check_result) chạy batch nội bộ không chờ model; bản 3.65 đo thật đạt 6,5 giây, giữ chuẩn này không để chậm lại.",
+            "Chuẩn việc đơn giản Phòng AI: trọn dưới 3 phút, việc xác định được (mở app, phép tính, tạo tệp, check_result) chạy batch nội bộ không chờ model;",
             listOf("việc đơn giản", "dưới 3 phút", "6,5 giây", "batch nội bộ", "check_result"),
+        ),
+        SeedFact(
+            MemoryKind.fact,
+            "cấm Haga mọi lane, khi anh lệnh test cờ chỉ đánh đối thủ máy, không nick chính/người thật.",
+            listOf("CoTuongBot", "cờ 19.30"),
+        ),
+        SeedFact(
+            MemoryKind.preference,
+            "bản 3.65 đo thật việc đơn giản đạt 6,5 giây, giữ chuẩn dưới 3 phút không để chậm lại.",
+            listOf("việc đơn giản", "dưới 3 phút"),
         ),
         SeedFact(
             MemoryKind.preference,
