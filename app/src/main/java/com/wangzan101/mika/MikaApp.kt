@@ -425,6 +425,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
                     androidx.core.content.FileProvider.getUriForFile(app, com.wangzan101.mika.chat.AttachFilesProvider.authority(app.packageName), file).toString()
                 }.orEmpty()
             },
+            deviceControl = { com.wangzan101.mika.device.DeviceControl.handle(app, it) },
             teaching = { teach.blocksTasks() },
             onTeachingBlocked = {
                 android.widget.Toast.makeText(app, tr(R.string.teach_blocked_task), android.widget.Toast.LENGTH_LONG).show()
