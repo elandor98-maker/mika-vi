@@ -74,8 +74,8 @@ open class SandboxForeground : Service() {
         .build()
 
     companion object {
-        private const val CHANNEL = "runtime_prepare"
-        private const val ID = 20
+        private const val CHANNEL = "task_progress"
+        private const val ID = 1
 
         /** 进入前台、等 [RuntimePreparer] 当前的准备结束。只由 [RuntimePreparer] 调用。 */
         internal fun start(context: Context) {
