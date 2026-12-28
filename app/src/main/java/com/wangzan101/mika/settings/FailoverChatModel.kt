@@ -130,7 +130,7 @@ class FailoverChatModel(
             (links[i] as? HintedChatModel)?.callHints = callHints
             linkIds.getOrNull(i)?.let(onAttempt)
             try {
-                AttemptResult.Ok(withIdleTimeout(hardCapMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else ELITE_RACE_CAP_MS, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else ELITE_FIRST_BYTE_MS, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else ELITE_STREAM_IDLE_MS) { links[i].complete(system, messages, tools) })
+                AttemptResult.Ok(withIdleTimeout(hardCapMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else if (raceProviders) ELITE_RACE_CAP_MS else firstByteTimeoutMs, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else if (raceProviders) ELITE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else if (raceProviders) ELITE_STREAM_IDLE_MS else streamIdleTimeoutMs) { links[i].complete(system, messages, tools) })
             } catch (e: IdleTimeoutException) {
                 // Key ì: quá lâu không có hồi âm → tính là lỗi hạ tầng (cooldown ngắn), chuyển mắt xích khác.
                 AttemptResult.Fail(ModelError.Network(), fatal = false)
@@ -156,7 +156,7 @@ class FailoverChatModel(
         (links[i] as? HintedChatModel)?.callHints = callHints
         linkIds.getOrNull(i)?.let(onAttempt)
         try {
-            val reply = withIdleTimeout(hardCapMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else ELITE_RACE_CAP_MS, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else ELITE_FIRST_BYTE_MS, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else ELITE_STREAM_IDLE_MS) { bump ->
+            val reply = withIdleTimeout(hardCapMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else if (raceProviders) ELITE_RACE_CAP_MS else STREAM_PROGRESS_CAP_MS, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else if (raceProviders) ELITE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else if (raceProviders) ELITE_STREAM_IDLE_MS else streamIdleTimeoutMs) { bump ->
                 if (link is StreamingChatModel) {
                     link.completeStreaming(system, messages, tools) { text ->
                         if (!emitted) firstByteMs[i] = nowMs() - (attemptStartMs[i] ?: nowMs())
@@ -302,7 +302,13 @@ class FailoverChatModel(
             for ((i, r, startMs) in resultsAll.sortedBy { when { it.second is AttemptResult.Fail -> 0; (it.second as AttemptResult.Ok).reply.parts.none { p -> p is Part.ToolCall } -> 1; else -> 2 } }) { // fail/khong-tool truoc thang: ghi do + ha hang roi moi tra nha thang
                 when (r) {
                     is AttemptResult.Ok -> {
-                        if (i in immediateFails) continue
+                        if (i in immediateFails) {
+                            val anyUsable = resultsAll.any { (_, rr, _) -> rr is AttemptResult.Ok &&
+                                rr.reply.parts.any { it is Part.ToolCall || (it is Part.Text && it.text.isNotBlank()) } }
+                            if (anyUsable) continue
+                            onServedLink(i, (nowMs() - startMs).coerceAtLeast(0L))
+                            return r.reply
+                        }
                         if (callHints.forceToolCall && r.reply.parts.none { it is Part.ToolCall }) {
                             // Ép công cụ mà chỉ trả chữ/reasoning: không thắng, hạ nhà này xoay tiếp.
                             linkIds.getOrNull(i)?.let { link ->
