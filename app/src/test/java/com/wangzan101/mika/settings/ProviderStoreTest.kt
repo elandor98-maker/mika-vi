@@ -2273,7 +2273,7 @@ class ProviderStoreTest {
         assertTrue(reply.parts.filterIsInstance<Part.Text>().any { "2B+2A" in it.text })
         assertTrue("thang som khong cho nha cham: ${testScheduler.currentTime}", testScheduler.currentTime <= 4_000)
         assertTrue("quota+rong loai ngay ghi cooldown: $failures", failures.containsAll(listOf("Nha1", "Nha2")))
-        assertEquals(75_000L, FailoverChatModel.ELITE_FIRST_BYTE_MS)
+        assertEquals(30_000L, FailoverChatModel.ELITE_FIRST_BYTE_MS)
     }
 
     @Test fun everyKeyCooldownIsCappedAtFiveSeconds() {
