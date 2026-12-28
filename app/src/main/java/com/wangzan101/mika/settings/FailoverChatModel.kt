@@ -130,7 +130,7 @@ class FailoverChatModel(
             (links[i] as? HintedChatModel)?.callHints = callHints
             linkIds.getOrNull(i)?.let(onAttempt)
             try {
-                AttemptResult.Ok(withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else firstByteTimeoutMs, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else streamIdleTimeoutMs) { links[i].complete(system, messages, tools) })
+                AttemptResult.Ok(withIdleTimeout(hardCapMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else ELITE_RACE_CAP_MS, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else ELITE_FIRST_BYTE_MS, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else ELITE_STREAM_IDLE_MS) { links[i].complete(system, messages, tools) })
             } catch (e: IdleTimeoutException) {
                 // Key ì: quá lâu không có hồi âm → tính là lỗi hạ tầng (cooldown ngắn), chuyển mắt xích khác.
                 AttemptResult.Fail(ModelError.Network(), fatal = false)
@@ -156,7 +156,7 @@ class FailoverChatModel(
         (links[i] as? HintedChatModel)?.callHints = callHints
         linkIds.getOrNull(i)?.let(onAttempt)
         try {
-            val reply = withIdleTimeout(hardCapMs = if (tools.isEmpty()) Long.MAX_VALUE else if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else STREAM_PROGRESS_CAP_MS, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else firstByteTimeoutMs, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else streamIdleTimeoutMs) { bump ->
+            val reply = withIdleTimeout(hardCapMs = if (longLane(i)) SIMPLE_LONG_LANE_MS else if (callHints.simpleTask) SIMPLE_STREAM_CAP_MS else ELITE_RACE_CAP_MS, firstByteMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else ELITE_FIRST_BYTE_MS, idleMs = if (longLane(i)) SIMPLE_RACE_IDLE_MS else if (callHints.simpleTask) SIMPLE_FIRST_BYTE_MS else ELITE_STREAM_IDLE_MS) { bump ->
                 if (link is StreamingChatModel) {
                     link.completeStreaming(system, messages, tools) { text ->
                         if (!emitted) firstByteMs[i] = nowMs() - (attemptStartMs[i] ?: nowMs())
@@ -220,6 +220,7 @@ class FailoverChatModel(
                     (if (nowMs() < deadUntilMs[i]) "[cooldown]" else "")
             })
         val lastErrors = arrayOfNulls<ModelError>(links.size)
+        val immediateFails = mutableSetOf<Int>() // 3.68 da ghi cooldown ngay, vong sau khong ghi trung
         var last: ModelError? = null
         var failedPasses = 0
         while (true) {
@@ -239,6 +240,7 @@ class FailoverChatModel(
                 continue
             }
             val pass = if (neverStop) due else due.ifEmpty { order }
+            immediateFails.clear()
             passRanks = pass.withIndex().associate { (idx, linkIdx) -> linkIdx to idx }
             // Hedge đua rộng sớm (3.50): mở 3 nhà đầu, cứ 6 giây chưa nhà thắng mở thêm 3 nhà
             // kế (giữ nhà cũ chạy tiếp, không chờ trọn cụm 45s); nhà thắng hủy hết nhà còn lại.
@@ -249,10 +251,18 @@ class FailoverChatModel(
                 var winner: Pair<Int, AttemptResult.Ok>? = null
                 val done = mutableListOf<Pair<Int, AttemptResult>>()
                 var lastLaunchMs = 0L
+                // 3.68: viec kho/nao dua SONG SONG moi nha elite cung luc, nha dung dau tien thang;
+                // nha het luot/loi loai ngay ghi cooldown, khong xoay tuan tu 12-16s/nha.
+                fun usable(r: AttemptResult): Boolean {
+                    if (r !is AttemptResult.Ok) return false
+                    if (callHints.forceToolCall) return r.reply.parts.any { it is Part.ToolCall }
+                    if (!raceProviders) return true
+                    return r.reply.parts.any { it is Part.ToolCall || (it is Part.Text && it.text.isNotBlank()) }
+                }
                 while (winner == null) {
-                    val canLaunch = nextIdx < pass.size && (deferred.none { it.isActive } || (raceProviders && nowMs() - lastLaunchMs >= if (callHints.simpleTask) SIMPLE_HEDGE_MS else HEDGE_MS))
+                    val canLaunch = nextIdx < pass.size && (deferred.none { it.isActive } || raceProviders)
                     if (canLaunch) {
-                        val batch = when { raceProviders && callHints.simpleTask && callHints.forceToolCall -> pass.size - nextIdx; raceProviders && pass.size >= 4 -> 3; else -> 1 }
+                        val batch = if (raceProviders) pass.size - nextIdx else 1
                         repeat(minOf(batch, pass.size - nextIdx)) {
                             val i = pass[nextIdx++]; starts[i] = nowMs()
                             deferred += async { i to attempt(i) }
@@ -264,7 +274,23 @@ class FailoverChatModel(
                         val r = d.await()
                         if (r !in done) {
                             done += r
-                            if (r.second is AttemptResult.Ok && winner == null && (!callHints.forceToolCall || (r.second as AttemptResult.Ok).reply.parts.any { it is Part.ToolCall })) winner = r.first to (r.second as AttemptResult.Ok)
+                            when {
+                                usable(r.second) && winner == null -> winner = r.first to (r.second as AttemptResult.Ok)
+                                r.second is AttemptResult.Fail && !(r.second as AttemptResult.Fail).fatal -> {
+                                    // Loai ngay + cooldown ngay khi biet het luot, khong cho het vong.
+                                    val e = (r.second as AttemptResult.Fail).error
+                                    last = e; lastErrors[r.first] = e; onFailedLink(r.first, e)
+                                    linkIds.getOrNull(r.first)?.let { link ->
+                                        onTiming(link, firstByteMs[r.first] ?: -1L, nowMs() - (starts[r.first] ?: nowMs()), false)
+                                        callHints.onProviderTiming?.invoke(timingLine(link, firstByteMs[r.first] ?: -1L, nowMs() - (starts[r.first] ?: nowMs()), false, won = false))
+                                    }
+                                    immediateFails += r.first
+                                }
+                                r.second is AttemptResult.Ok && raceProviders && !callHints.forceToolCall -> {
+                                    val e = ModelError.BadResponse("Nhà trả lời rỗng ở lượt đua song song")
+                                    last = e; lastErrors[r.first] = e; onFailedLink(r.first, e); immediateFails += r.first
+                                }
+                            }
                         }
                     }
                     if (nextIdx >= pass.size && deferred.none { it.isActive }) break
@@ -276,6 +302,7 @@ class FailoverChatModel(
             for ((i, r, startMs) in resultsAll.sortedBy { when { it.second is AttemptResult.Fail -> 0; (it.second as AttemptResult.Ok).reply.parts.none { p -> p is Part.ToolCall } -> 1; else -> 2 } }) { // fail/khong-tool truoc thang: ghi do + ha hang roi moi tra nha thang
                 when (r) {
                     is AttemptResult.Ok -> {
+                        if (i in immediateFails) continue
                         if (callHints.forceToolCall && r.reply.parts.none { it is Part.ToolCall }) {
                             // Ép công cụ mà chỉ trả chữ/reasoning: không thắng, hạ nhà này xoay tiếp.
                             linkIds.getOrNull(i)?.let { link ->
@@ -296,11 +323,12 @@ class FailoverChatModel(
                         return r.reply
                     }
                     is AttemptResult.Fail -> {
+                        if (i in immediateFails) continue
                         linkIds.getOrNull(i)?.let { link ->
                             onTiming(link, firstByteMs[i] ?: -1L, nowMs() - startMs, false)
                             callHints.onProviderTiming?.invoke(timingLine(link, firstByteMs[i] ?: -1L, nowMs() - startMs, false, won = false))
                         }
-                        if (r.fatal) throw r.error
+                        if (r.fatal && resultsAll.none { it.second is AttemptResult.Ok }) throw r.error // 3.68 nha khac thang thi loi fatal mot nha khong giet vong dua
                         last = r.error
                         lastErrors[i] = r.error
                         onFailedLink(i, r.error)
@@ -535,6 +563,10 @@ class FailoverChatModel(
         /** Nhịp chó canh key ì kiểm tra hoạt động. */
         const val WATCH_POLL_MS = 250L
         const val HEDGE_MS = 6_000L
+        /** 3.68 viec kho/nao: elite nghi lau, dua song song nen cho chu dau toi 75s thay vi cat 12s xoay tuan tu. */
+        const val ELITE_FIRST_BYTE_MS = 75_000L
+        const val ELITE_STREAM_IDLE_MS = 30_000L
+        const val ELITE_RACE_CAP_MS = 150_000L
         /** Trượt trọn bấy nhiêu vòng liên tiếp (lỗi tạm thời) thì dựng lại chuỗi từ cấu hình mới nhất. */
         const val MAX_FAILED_PASSES_BEFORE_REBUILD = 3
     }
