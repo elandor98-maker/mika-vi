@@ -449,8 +449,9 @@ fun ChatScreen(
                     null -> Color.Unspecified
                 },
             )
-            // Dòng trạng thái key (v3.4): luôn cho thấy hãng + key số mấy + model đang chạy cho mô hình chính.
-            serving?.let { link ->
+            // 3.67: chi hien nha dang chay khi luot cuoi dang chay that; viec deterministic
+            // 0 luot goi xong thi khong de header nha cu (Inferaft) treo tren man hinh.
+            serving?.takeIf { last?.status?.isActive() == true }?.let { link ->
                 Text(
                     "Đang chạy: ${link.statusText()}",
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp),
