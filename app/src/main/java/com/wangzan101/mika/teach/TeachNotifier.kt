@@ -17,8 +17,8 @@ object TeachNotifier {
     const val RESUME = "com.wangzan101.mika.teach.RESUME"
     const val END = "com.wangzan101.mika.teach.END"
     const val DISCARD = "com.wangzan101.mika.teach.DISCARD"
-    private const val CHANNEL = "teach"
-    private const val ID = 7
+    private const val CHANNEL = "task_progress"
+    private const val ID = 1
 
     /** 通知只是附加提示。失败（例如没有通知权限）不影响采集；采集靠 [TeachChip]。 */
     fun tryShow(context: Context, phase: TeachPhase) {
