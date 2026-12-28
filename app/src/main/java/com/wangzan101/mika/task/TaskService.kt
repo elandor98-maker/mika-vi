@@ -212,7 +212,7 @@ class TaskService : Service() {
         taskState._activeConversations.value = r.map { it.conversationId }
     }
 
-    private fun id(base: Int, run: TaskRun) = base + SLOT_STRIDE * run.slot
+    private fun id(base: Int, run: TaskRun) = ID_SINGLE // 3.68 mot ID thong bao duy nhat, cap nhat tai cho
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -525,7 +525,7 @@ class TaskService : Service() {
             val deliveryId = "result:${run.key}"
             center.markResult(run, describe(end).second, deliveryId, successful = end is TaskState.Succeeded)
             run.clearTakeoverStage()
-            synchronized(notifyLock) { getSystemService(NotificationManager::class.java).cancel(id(ID_ATTENTION, run)) }
+            // 3.68 khong huy ID duy nhat o day: ket qua ghi de mot dong roi tu xoa khi mo app
             // 先发结果通知,再在后台学(提取记忆、记技能结果、起草技能);用进程级作用域,服务退出也做完
             var delivered = false
             val app = applicationContext
@@ -743,9 +743,9 @@ class TaskService : Service() {
             val shown = run.shownState() ?: return
             if (!shown.isActive() || center.isQueued(run)) return
             val nm = getSystemService(NotificationManager::class.java)
-            nm.notify(id(ID_PROGRESS, run), progressNotification(run, shown))
+            // 3.68 dung mot thong bao: can chu y thi ghi de len tien trinh, khong tao them.
             val attention = attentionNotification(run, shown)
-            if (attention != null) nm.notify(id(ID_ATTENTION, run), attention) else nm.cancel(id(ID_ATTENTION, run))
+            nm.notify(ID_SINGLE, attention ?: progressNotification(run, shown))
         }
     }
 
@@ -970,10 +970,17 @@ class TaskService : Service() {
         /** 建通知频道;重复建没有副作用。App 启动时的恢复也要用,所以不依赖服务实例。 */
         internal fun ensureChannels(context: Context) {
             val nm = context.getSystemService(NotificationManager::class.java)
-            val names = mapOf(CHANNEL_PROGRESS to tr(R.string.channel_progress), CHANNEL_RESULT to tr(R.string.channel_result), CHANNEL_ATTENTION to tr(R.string.channel_attention))
-            // 旧的结果频道建成了较低级别,App 调不高;换新 id,旧的删掉免得设置里多一项
-            nm.deleteNotificationChannel(OLD_CHANNEL_RESULT)
+            val names = mapOf(CHANNEL_PROGRESS to tr(R.string.channel_progress))
+            // 3.68 mot kenh duy nhat: xoa kenh cu + thong bao cu khac ID duy nhat.
+            listOf(OLD_CHANNEL_RESULT, "task_result_v2", "task_attention", "teach", "runtime_prepare").forEach(nm::deleteNotificationChannel)
+            runCatching { nm.activeNotifications.filter { it.id != ID_SINGLE }.forEach { nm.cancel(it.tag, it.id) } }
             CHANNEL_IMPORTANCE.forEach { (id, importance) -> nm.createNotificationChannel(NotificationChannel(id, names.getValue(id), importance)) }
+        }
+
+        /** 3.68 mo app: don thong bao cu/ket qua da xong, giu thong bao viec dang chay. */
+        internal fun cleanupNotifications(context: Context) {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            runCatching { nm.activeNotifications.filter { it.id != ID_SINGLE || !it.isOngoing }.forEach { nm.cancel(it.tag, it.id) } }
         }
 
         internal fun openApp(context: Context, threadId: String? = null): PendingIntent = PendingIntent.getActivity(
@@ -987,7 +994,7 @@ class TaskService : Service() {
             .apply { if (threadId != null) putExtra(MainActivity.EXTRA_OPEN_CONVERSATION, threadId) }
 
         /** 并行时结果通知的下一个编号(循环使用)。 */
-        internal fun nextResultId() = ID_RESULT_FIRST + resultCount.getAndIncrement() % RESULT_IDS
+        internal fun nextResultId() = ID_SINGLE
 
         /** 结果与提示发成通知(服务里的与 App 启动时恢复用的共用);[resultId] 是结果通知的编号。 */
         internal fun notifyDelivery(context: Context, delivery: Delivery, resultId: Int): SendOutcome {
@@ -1053,21 +1060,18 @@ class TaskService : Service() {
         /** 等用户回答确认最多这么久,到时按不同意(不在手机旁时任务不会一直挂着,也绝不自动同意)。 */
         const val CONFIRM_TIMEOUT_MS = 15 * 60_000L
         private const val KEY_REPLY = "reply"
-        const val CHANNEL_ATTENTION = "task_attention"
+        const val CHANNEL_ATTENTION = CHANNEL_PROGRESS
         const val CHANNEL_PROGRESS = "task_progress"
-        const val CHANNEL_RESULT = "task_result_v2"
+        const val CHANNEL_RESULT = CHANNEL_PROGRESS
         internal const val OLD_CHANNEL_RESULT = "task_result"
         /** 各通知频道建立时的级别;「需要你」(接管、提问、确认)和结果要弹出,进度保持安静。用户之后调低的,App 改不回来。 */
-        internal val CHANNEL_IMPORTANCE = mapOf(
-            CHANNEL_PROGRESS to NotificationManager.IMPORTANCE_LOW,
-            CHANNEL_RESULT to NotificationManager.IMPORTANCE_HIGH,
-            CHANNEL_ATTENTION to NotificationManager.IMPORTANCE_HIGH,
-        )
-        private const val ID_PROGRESS = 1
-        internal const val ID_RESULT = 2
-        private const val ID_ATTENTION = 3
+        internal val CHANNEL_IMPORTANCE = mapOf(CHANNEL_PROGRESS to NotificationManager.IMPORTANCE_LOW)
+        const val ID_SINGLE = 1 // 3.68 mot ID duy nhat moi thong bao Phong AI
+        private const val ID_PROGRESS = ID_SINGLE
+        internal const val ID_RESULT = ID_SINGLE
+        private const val ID_ATTENTION = ID_SINGLE
         /** 留在后台的那一页的常驻通知(全局只有一页,不分槽位)。 */
-        private const val ID_KEPT = 4
+        private const val ID_KEPT = ID_SINGLE
         private const val REQUEST_CLOSE_KEPT = 99
         /** 第 n 个槽位的任务通知编号与请求码都加 n × 它;第一个槽位与只跑一个任务时一样。 */
         private const val SLOT_STRIDE = 100
