@@ -450,7 +450,7 @@ class AgentLoop(
         earlierGoals = priorTurns.map { it.userText }
         // 之前的轮次只作参考,放在本次任务之前; trần cứng ngân sách lịch sử áp ở đây (v3.3):
         // bỏ lượt cũ nhất trước, luôn giữ lượt mới nhất — dưới ngân sách thì y nguyên như trước
-        val simpleTask = task.length <= 400
+        val simpleTask = task.length <= 400 || (task.length <= 800 && task.contains("đơn giản", true)) // 3.63 phan loai theo cau moi nhat, khong theo lich su phien
         val context = Conversation.context(Conversation.cappedTurns(priorTurns), maxTurns = if (simpleTask) 0 else 5, maxTokens = if (simpleTask) 0 else 2_500)
         // Phân loại việc cho đường tăng tốc (v3.3; chỉ khi [quickChat] bật): việc không đụng vào
         // điện thoại thì ở vòng lặp đầy đủ cũng chỉ nhận bộ công cụ rút gọn (xem refreshOffer);

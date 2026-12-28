@@ -210,6 +210,15 @@ class FailoverChatModel(
      * chỉ ném lỗi khi mọi key đều chết / hết lượt ngày / lỗi vĩnh viễn khác.
      */
     private suspend fun execute(onWinner: (Int) -> Unit = {}, attempt: suspend (Int) -> AttemptResult): ModelReply {
+        // 3.63 log ly do tung nha vang/loai: chuoi that + simpleOnly + cong + cooldown.
+        callHints.onProviderTiming?.invoke("CHAIN simple=" + callHints.simpleTask + " forceTool=" + callHints.forceToolCall + " " +
+            links.indices.joinToString(",") { i ->
+                val id = linkIds.getOrNull(i)
+                (id?.providerName ?: links[i].name) + ":" + (id?.model ?: "?") +
+                    (if (i in simpleOnlyLinks) "[nhanh]" else "") +
+                    (if (gateOf(i) == LinkGate.Dead) "[key-chet]" else if (gateOf(i) == LinkGate.Cooling) "[cooling]" else "") +
+                    (if (nowMs() < deadUntilMs[i]) "[cooldown]" else "")
+            })
         val lastErrors = arrayOfNulls<ModelError>(links.size)
         var last: ModelError? = null
         var failedPasses = 0
@@ -502,13 +511,13 @@ class FailoverChatModel(
         /** Việc đơn giản: stream suy luận giữ quá trần này không ra tool-call thì cắt xoay nhà (3.51). */
         const val SIMPLE_STREAM_CAP_MS = 14_000L
         /** Việc đơn giản: hedge mở thêm cụm nhà sau chừng này chưa nhà thắng. */
-        const val SIMPLE_HEDGE_MS = 2_000L
+        const val SIMPLE_HEDGE_MS = 1_000L
         /** Việc đơn giản: 7 giây không chữ/tool thì cắt (reasoning stream không tính tiến triển). */
         const val SIMPLE_FIRST_BYTE_MS = 7_000L
         /** 3.60: đua MỌI nhà mức thấp song song tới trần này, nhà ra batch/tool-call trước thắng, nhà chậm bị hủy ngay khi có nhà thắng. */
-        const val SIMPLE_LONG_LANE_MS = 30_000L // 3.62: tran dua viec don gian 30s, khong giu nha cham 120s
+        const val SIMPLE_LONG_LANE_MS = 15_000L // 3.62: tran dua viec don gian 30s, khong giu nha cham 120s
         /** 3.60: nhà đua im lặng quá lâu này (không chữ đầu/không tiến triển) thì cắt, không giữ nhà chết. */
-        const val SIMPLE_RACE_IDLE_MS = 12_000L // 3.62: nha dua im 12s cat xoay, khong cho 60s
+        const val SIMPLE_RACE_IDLE_MS = 6_000L // 3.62: nha dua im 12s cat xoay, khong cho 60s
         /** Nghẽn 35 giây chưa có hồi âm là đổi nhà/key ngay, không ngồi chờ một đường ì. */
         const val DEFAULT_FIRST_BYTE_TIMEOUT_MS = 12_000L
         /** Đã có chữ rồi im lặng 12 giây là đứt truyền, đổi đường ngay. */

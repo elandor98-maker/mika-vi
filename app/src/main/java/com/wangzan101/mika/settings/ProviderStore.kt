@@ -1261,6 +1261,22 @@ class ProviderStore(
             // sortedBy ổn định: model trong bảng khôn lên trước theo thứ tự bảng, còn lại giữ thứ tự đã nối.
             pool.sortBy { cfg -> OPENROUTER_FAN_OUT.indexOfFirst { it.first == cfg.model }.let { if (it < 0) Int.MAX_VALUE else it } }
             out += pool
+            // 3.63: Groq co key thi PHAI co mat xich gpt-oss trong chuoi viec don gian,
+            // ke ca cau hinh da luu cua Groq dang tro model khac (llama...) bi loc elite loai.
+            if (out.none { isFastLightModel(it.model) }) {
+                for (p in _providers.value) {
+                    if (p.id in seenProviders && out.any { it.providerId == p.id }) continue
+                    val isGroq = "groq.com" in p.baseUrl.lowercase() || p.name.contains("groq", true)
+                    val listedFast = p.models?.firstOrNull { isFastLightModel(it.id) }?.id
+                    if (!isGroq && listedFast == null) continue
+                    if (providerKeys(p.id).none { it.isNotBlank() }) continue
+                    val base = _configs.value.firstOrNull { it.providerId == p.id }
+                    val model = listedFast ?: "openai/gpt-oss-120b"
+                    out += if (base != null) base.copy(model = model)
+                        else ProviderConfig("pool:" + p.id, p.kind, p.baseUrl, model, ModelOptions.baseOf(p), p.name, p.id)
+                    break
+                }
+            }
         }
         return out
     }
