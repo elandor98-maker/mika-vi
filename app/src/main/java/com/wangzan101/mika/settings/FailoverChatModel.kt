@@ -219,11 +219,16 @@ class FailoverChatModel(
                     (if (gateOf(i) == LinkGate.Dead) "[key-chet]" else if (gateOf(i) == LinkGate.Cooling) "[cooling]" else "") +
                     (if (nowMs() < deadUntilMs[i]) "[cooldown]" else "")
             })
+        // 3.71: chat thuong/viec don gian han chot 9 giay tron vong dua, het han nem loi ngay
+        // khong vong lai cooldown keo dai >10 giay (do that 3.70 chat thuong 38 giay chua xong).
+        val executeStartMs = nowMs()
+        val fastDeadlineMs = if ((callHints.fastReasoning && !callHints.forceToolCall) || callHints.simpleTask) FAST_CHAT_CAP_MS else Long.MAX_VALUE
         val lastErrors = arrayOfNulls<ModelError>(links.size)
         val immediateFails = mutableSetOf<Int>() // 3.68 da ghi cooldown ngay, vong sau khong ghi trung
         var last: ModelError? = null
         var failedPasses = 0
         while (true) {
+            if (nowMs() - executeStartMs >= fastDeadlineMs) throw last ?: ModelError.Network()
             val order = passOrder()
             // Mọi mắt xích đều đã biết là key chết (cổng Dead từ trạng thái đã lưu): khỏi thử, dừng ngay với tín hiệu rõ ràng.
             if (order.isEmpty()) throw ModelError.AllKeysDead()

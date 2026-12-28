@@ -379,7 +379,12 @@ class AgentLoop(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return null
+            // 3.71: chat thuong chuan <10 giay gui->xong; moi nha het luot/cham thi bao that ngay
+            // trong han, khong roi xuong vong day du keo dai hang chuc giay.
+            return TaskState.Succeeded(
+                "Dạ anh, các nhà AI đang hết lượt hoặc chậm quá hạn 9 giây nên em chưa trả lời được câu này. Nhà chậm đã bị cắt khỏi lượt này, anh gửi lại là em đua nhà nhanh ngay.",
+                verified = false, reviewed = false,
+            )
         }
         if (reply.parts.any { it is Part.ToolCall }) return null
         val answer = CompletionPlanBlock.extract(
