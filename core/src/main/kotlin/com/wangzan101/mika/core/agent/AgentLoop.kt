@@ -592,6 +592,19 @@ class AgentLoop(
             val checkpoint = Regex("\"checkpoint\":\"([^\"]+)\"").find(raw)?.groupValues?.get(1)
             return "Dạ anh, em đã làm xong và kiểm kết quả đạt" + (checkpoint?.let { " ($it)" } ?: "") + ". Bằng chứng nằm ở các bước công cụ và check_result trong Diễn biến."
         }
+        // 3.65: viec don gian xac dinh tron bang luat thi chay batch noi bo ngay,
+        // khong cho model (3.63/3.64 Groq dau hang van khong ra tool-call >3 phut).
+        // Batch hong thi roi xuong vong model nhu cu, khong mat viec.
+        if (simpleTask) {
+            val nowText = DateTimeFormatter.ofPattern("HH:mm:ss dd/MM/yyyy").withZone(zone).format(Instant.ofEpochMilli(now()))
+            SimpleDeterministic.plan(task, installed, nowText)?.let { plan ->
+                emit(RunEvent.State(now(), "simple_deterministic", "steps=${plan.steps.size} tools=${plan.steps.joinToString(",") { it.tool }}"))
+                val exec = BatchRunner(tools, guards, executor).run(plan.steps, "simple365", step = 1)
+                val okAll = exec.content["ok"] == JsonPrimitive(true)
+                emit(RunEvent.State(now(), "simple_deterministic_done", "ok=$okAll"))
+                if (okAll) return TaskState.Succeeded(plan.answer, verified = true)
+            }
+        }
         start.knowledge.filter { it.trial }.forEach { emit(RunEvent.State(now(), "knowledge_trial_used", it.name)) }
         // 链接只在 open_link 可用时给,且只放行真的给了模型的那几份
         if (flags.deepLinks) start.knowledge.forEach { if (it.links.isNotEmpty()) tools.allowLinks(it.links) }
