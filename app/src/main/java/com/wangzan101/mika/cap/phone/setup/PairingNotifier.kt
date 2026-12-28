@@ -128,7 +128,7 @@ object PairingChannel {
 object PairingNotifier {
     const val KEY_CODE = "pairing_code"
     const val EXTRA_PORT = "pairing_port"
-    private const val ID = 4401
+    private const val ID = 1
     private const val DONE_TIMEOUT_MS = 8_000L
     /** 填码通知最多留这么久(和找配对窗口的时长一样),App 被杀了也不会一直挂着。 */
     private const val INPUT_TIMEOUT_MS = 10 * 60_000L
