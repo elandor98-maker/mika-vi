@@ -461,6 +461,8 @@ class ChatViewModel(
     /** 正在跟用户学习时不另开任务，也不把这句话记成已经开始。 */
     private val teaching: () -> Boolean = { false },
     private val onTeachingBlocked: () -> Unit = {},
+    /** 3.73 dieu khien thiet bi xac dinh noi bo, tra cau tra loi neu da xu ly. */
+    private val deviceControl: (String) -> String? = { null },
 ) {
     /** 用户在对话页上关掉留在后台的那一页。 */
     fun closeKeptPage() = closeKept()
@@ -988,6 +990,7 @@ class ChatViewModel(
         // 3.70: xoa phien rac giu phien ghim la viec xac dinh noi bo, chay ngay
         // khong cho model/API (anh bao ket Groq 19 giay); chuan <10 giay gui->xong.
         if (tryDeleteTrashConversations(goal)) return true
+        if (tryDeviceControl(goal)) return true
         if (!check.canStartTask) {
             _ui.update { it.copy(blocked = check.blockers) }
             return false
@@ -1027,6 +1030,25 @@ class ChatViewModel(
             else
                 "Dạ anh, em đã xóa ${trashList.size - remain}/${trashList.size} phiên rác trong $secs giây, còn $remain phiên đang xóa dở; ${pinned.size} phiên ghim giữ nguyên."
             if (currentId != null && pinned.any { it.id == currentId }) {
+                withContext(io) { runCatching { store.append(currentId, Turn(words, answer, "done", verified = true)) } }
+            }
+            _ui.update {
+                it.copy(exchanges = it.exchanges + Exchange(
+                    words, emptyList(), ExchangeStatus.Done(answer, null, verified = true),
+                    live = true, startedAt = started, elapsedMs = clock() - started,
+                ))
+            }
+        }
+        return true
+    }
+
+    /** 3.73: den pin/am luong/do sang/wifi/bluetooth chay noi bo <2 giay, khong model, khong do nha. */
+    private fun tryDeviceControl(words: String): Boolean {
+        val started = clock()
+        val answer = runCatching { deviceControl(words) }.getOrNull() ?: return false
+        val currentId = _ui.value.conversationId
+        scope.launch {
+            if (currentId != null) {
                 withContext(io) { runCatching { store.append(currentId, Turn(words, answer, "done", verified = true)) } }
             }
             _ui.update {
