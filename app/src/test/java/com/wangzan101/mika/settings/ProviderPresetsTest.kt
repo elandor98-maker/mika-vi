@@ -78,12 +78,12 @@ class ProviderPresetsTest {
         listOf("dl.new DeepSeek", "Token Harbor DeepSeek", "Vaaya DeepSeek", "Inferaft DeepSeek",
             "OrcaRouter DeepSeek", "Zro DeepSeek", "APInex DeepSeek", "MegaSeek DeepSeek",
             "Fortytwo DeepSeek", "OVH DeepSeek", "FreeInference DeepSeek", "Inferbase DeepSeek",
-            "BazaarLink DeepSeek", "ElectronHub DeepSeek", "Router9 DeepSeek").forEach {
+            "BazaarLink DeepSeek", "ElectronHub DeepSeek", "Router9 DeepSeek", "SandBase DeepSeek").forEach {
             assertEquals(it, deep, preset(it).reasoningLevels)
         }
         listOf("Faceb.ai Astra", "1min.AI Astra", "LLMTR Astra", "Aether Astra",
             "Experiential Astra", "UnoRouter DeepSeek", "Pollinations Astra", "Puter Astra",
-            "Gizmo Astra", "SilvR DeepSeek", "APIKO Astra").forEach {
+            "Gizmo Astra", "SilvR DeepSeek", "APIKO Astra", "FreeModel Astra").forEach {
             assertEquals(it, astra, preset(it).reasoningLevels)
         }
         val elite = setOf("DeepSeek", "FlyRouter DeepSeek", "dl.new DeepSeek", "Token Harbor DeepSeek",
@@ -92,7 +92,8 @@ class ProviderPresetsTest {
             "FreeInference DeepSeek", "Inferbase DeepSeek", "BazaarLink DeepSeek",
             "ElectronHub DeepSeek", "Router9 DeepSeek", "Faceb.ai Astra", "1min.AI Astra",
             "LLMTR Astra", "Aether Astra", "Experiential Astra", "UnoRouter DeepSeek",
-            "Pollinations Astra", "Puter Astra", "Gizmo Astra", "SilvR DeepSeek", "APIKO Astra")
+            "Pollinations Astra", "Puter Astra", "Gizmo Astra", "SilvR DeepSeek", "APIKO Astra",
+            "SandBase DeepSeek", "FreeModel Astra")
         ProviderPresets.all.filter { it.label !in elite }.forEach { p ->
             assertEquals(p.label, emptyList<String>(), p.reasoningLevels)
         }
