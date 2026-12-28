@@ -407,7 +407,10 @@ class FailoverChatModel(
             if (gateOf(i) == LinkGate.Dead) continue
             if (gateOf(i) == LinkGate.Ready && now >= deadUntilMs[i]) ready += i else cooling += i
         }
-        val ordered = if (callHints.simpleTask) ready.sortedByDescending { it in simpleOnlyLinks } + cooling else ready + cooling
+        // 3.64: viec don gian chi dua nha nhanh truoc; elite chi vao khi khong co nha nhanh san sang.
+        val simpleReady = ready.filter { it in simpleOnlyLinks }
+        val ordered = if (callHints.simpleTask && simpleReady.isNotEmpty()) simpleReady + cooling.filter { it in simpleOnlyLinks }
+            else if (callHints.simpleTask) ready + cooling else ready + cooling
         // Nhà thắng lượt trước giữ đầu hàng lượt sau (3.50), trừ khi đang cooldown/dead.
         return if (!callHints.simpleTask && lastServedIndex in ready) listOf(lastServedIndex) + ordered.filter { it != lastServedIndex } else ordered // 3.62 viec don gian nha nhe nhanh giu dau hang
     }
