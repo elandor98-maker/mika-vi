@@ -65,6 +65,8 @@ object MemoryContext {
             if (m.kind == MemoryKind.procedure) procedures++
             pinned += m
         }
+        // Lõi não (cờ 19.30 đóng + việc đơn giản <3 phút) ưu tiên như ghim, bất kể điểm truy xuất.
+        val coreBrain = active.filter { ContextCompartments.isCoreBrain(it) && !it.pinned }
         val relevant = mutableListOf<MemoryItem>()
         for ((item, s) in ranked) {
             if (s < MIN_SCORE || relevant.size == MAX_RELEVANT) break
@@ -74,7 +76,7 @@ object MemoryContext {
         }
 
         // 保留优先级从高到低:置顶(按分数)在前,相关(按分数)在后;超长从末尾去掉
-        val keep = (pinned + relevant).toMutableList()
+        val keep = (pinned + coreBrain + relevant.filter { it !in coreBrain }).toMutableList()
         while (keep.isNotEmpty()) {
             val (message, ids) = render(keep, rewrite)
             if (TokenEstimate.of(message) <= MAX_TOKENS) return MemoryBlock(message, ids)
@@ -110,7 +112,7 @@ object MemoryContext {
     }
 
     private fun ordered(active: List<MemoryItem>, maxProcedures: Int = MAX_PROCEDURES): Pair<List<MemoryItem>, List<MemoryItem>> {
-        val sorted = active.sortedWith(compareByDescending<MemoryItem> { it.pinned }.thenByDescending { it.updatedAt })
+        val sorted = active.sortedWith(compareByDescending<MemoryItem> { it.pinned }.thenByDescending { ContextCompartments.isCoreBrain(it) }.thenByDescending { it.updatedAt })
         return sorted.filter { it.kind != MemoryKind.procedure } to
             sorted.filter { it.kind == MemoryKind.procedure }.take(maxProcedures)
     }
