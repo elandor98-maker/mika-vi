@@ -180,7 +180,8 @@ data class RunMetrics(
                 outcome = end?.outcome ?: UNFINISHED,
                 failKind = end?.kind,
                 judged = judged,
-                models = models.ifEmpty { listOfNotNull(startedModel?.trim()?.takeIf { it.isNotEmpty() }) },
+                // 3.66: 0 luot goi model (viec xac dinh noi bo) thi khong gan nhan model nao.
+                models = if (calls == 0) emptyList() else models.ifEmpty { listOfNotNull(startedModel?.trim()?.takeIf { it.isNotEmpty() }) },
             )
         }
     }
