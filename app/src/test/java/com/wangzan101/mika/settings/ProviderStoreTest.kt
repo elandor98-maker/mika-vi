@@ -1904,10 +1904,10 @@ class ProviderStoreTest {
         assertEquals(2, s.appendProviderKey(p.id, "k2"))
         s.use(ModelRole.Main, p.id, "m1", none)
         s.modelFor(ModelRole.Main)!!.complete("s", emptyList(), emptyList())
-        // Mỗi nhà một key trong chuỗi: k1 Auth bị xóa, dựng lại mới thử k2; k2 Auth cũng bị xóa rồi k3 chạy.
+        // 3.68 đua song song: k1+k2 Auth cùng lượt bị xóa, chờ một nhịp dựng lại k3 chạy.
         assertEquals(listOf("k1", "k2", "k3"), attempts)
         assertEquals(listOf("k3"), s.providerKeys(p.id))
-        assertEquals(2, waits)
+        assertEquals(1, waits)
     }
 
     // Hết lượt ngày ở mọi key cũng vậy: giữ nhiệm vụ chờ, key mới dán vào là tự chạy tiếp.
